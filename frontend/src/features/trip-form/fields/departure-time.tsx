@@ -1,0 +1,78 @@
+import { useId, useState } from "react";
+
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { useOriginTimeZone } from "@/features/geocoding/use-origin-time-zone";
+import {
+  checkDeparture,
+  departureWindow,
+  zoneAbbreviation,
+} from "@/features/trip-form/departure-window";
+import { useTripStore } from "@/features/trip-form/trip-store";
+import { useNow } from "@/features/trip-form/use-now";
+
+/**
+ * Departure time in the origin's time zone (resolved from its coordinates), limited to now
+ * through 7 days ahead. A valid value is committed to the Trip on blur or Enter, so typing
+ * each part of the date does not plan the Trip again.
+ */
+export function DepartureTime() {
+  const id = useId();
+  const origin = useTripStore((s) => s.origin);
+  const departureLocal = useTripStore((s) => s.departureLocal);
+  const setTrip = useTripStore((s) => s.setTrip);
+  const timeZone = useOriginTimeZone(origin);
+  const now = useNow();
+  // A draft while the person edits; null shows the Trip's value.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const value = draft ?? departureLocal ?? "";
+  const range = timeZone ? departureWindow({ now, timeZone }) : null;
+  const check = range && value ? checkDeparture(value, range) : null;
+  const invalid = check !== null && check.kind !== "ok";
+
+  // An out-of-window draft stays in the field with its error and is not planned.
+  const commit = () => {
+    if (draft === null || draft === "" || invalid) return;
+    if (draft !== departureLocal) setTrip({ departureLocal: draft });
+    setDraft(null);
+  };
+
+  const hint = !origin
+    ? "Pick an origin first."
+    : timeZone
+      ? `Local time at the origin: ${zoneAbbreviation({ now, timeZone })} (${timeZone}).`
+      : "Finding the origin's time zone…";
+
+  return (
+    <div className="flex flex-col gap-2" data-invalid={invalid || undefined}>
+      <Label htmlFor={id}>Departure time</Label>
+      <Input
+        id={id}
+        type="datetime-local"
+        value={value}
+        min={range?.earliest}
+        max={range?.latest}
+        disabled={!origin || !timeZone}
+        aria-invalid={invalid || undefined}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {hint}
+      </p>
+      {invalid ? (
+        <p role="alert" className="text-xs text-destructive">
+          {check.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,87 @@
+[project]
+name = "truck-routing-backend"
+version = "0.1.0"
+description = "Weather-aware truck routing API (Django Ninja)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "django>=5.2",
+    "django-ninja>=1.4",
+    "pydantic>=2.10",
+    "httpx>=0.28",
+    "timezonefinder>=6.5",
+    "redis>=5.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "time-machine>=2.16",
+    "ruff>=0.9",
+    "mypy>=1.14",
+]
+
+[tool.uv]
+package = false
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["."]
+extend-exclude = ["**/tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "TID", "RUF"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Absolute imports only, rooted at backend/ (AGENTS.md, Code layout).
+ban-relative-imports = "all"
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+pythonpath = ["."]
+testpaths = ["."]
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers"
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.13"
+plugins = ["pydantic.mypy"]
+mypy_path = "."
+explicit_package_bases = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+exclude = ["/tests/fixtures/"]
+
+[[tool.mypy.overrides]]
+# No django-stubs (decided): Django and its plugins are untyped for mypy.
+module = ["django.*", "timezonefinder.*", "redis.*", "pytest_django.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Tests may leave pytest fixtures and test functions unannotated.
+module = ["*.tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+# Pure modules: strict.
+module = [
+    "risk.rules",
+    "ranking.ranking",
+    "checkpoints.sampling",
+    "checkpoints.drive_time",
+    "rest_stops.hos",
+    "weather.forecast_lookup",
+    "trip_plan.eta",
+    "trip_plan.gvw",
+]
+strict = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true

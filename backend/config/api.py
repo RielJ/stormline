@@ -1,0 +1,36 @@
+"""The Ninja API: mounts every feature's router under /api."""
+
+from django.http import HttpRequest, HttpResponse
+from ninja import NinjaAPI, Router, Schema
+
+from core.errors import ApiError
+from geocoding.api import router as geocode_router
+from trip_plan.api import router as plan_router
+
+api = NinjaAPI(
+    title="Weather-Aware Truck Routing API",
+    version="1.0.0",
+    description="Plans truck Routes and grades the weather risk along each one.",
+)
+
+
+class HealthOut(Schema):
+    status: str
+
+
+health_router = Router(tags=["health"])
+
+
+@health_router.get("", response=HealthOut, operation_id="health")
+def health(request: HttpRequest) -> HealthOut:
+    return HealthOut(status="ok")
+
+
+@api.exception_handler(ApiError)
+def on_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
+    return api.create_response(request, exc.body.model_dump(), status=exc.status)
+
+
+api.add_router("/health", health_router)
+api.add_router("/plan", plan_router)
+api.add_router("/geocode", geocode_router)

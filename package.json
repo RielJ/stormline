@@ -1,0 +1,21 @@
+{
+  "name": "spotter-truck-routing",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail --names api,web --prefix-colors blue,magenta \"pnpm run dev:api\" \"pnpm run dev:web\"",
+    "dev:api": "uv run --directory backend python manage.py runserver 127.0.0.1:8000",
+    "dev:web": "pnpm --filter frontend dev",
+    "typecheck": "pnpm --filter frontend typecheck && uv run --directory backend mypy .",
+    "lint": "pnpm --filter frontend lint && uv run --directory backend ruff check . && uv run --directory backend ruff format --check .",
+    "test:api": "uv run --directory backend pytest",
+    "gen:types": "bash scripts/gen-types.sh",
+    "types:check": "bash scripts/gen-types.sh --check"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
