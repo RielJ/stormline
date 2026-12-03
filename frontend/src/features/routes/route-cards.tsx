@@ -4,18 +4,22 @@ import { useEffect } from "react";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import type { PlanResponse, PlanRoute } from "@/shared/api/types";
+import type { PlanResponse, PlanRoute, Recommendation } from "@/shared/api/types";
+import { NoSafeRouteBanner } from "@/features/recommendation/no-safe-route-banner";
+import { RecommendationReason } from "@/features/recommendation/recommendation-reason";
 import { RouteTotalTime } from "@/features/rest-stops/route-total-time";
 import { formatDistanceMi, formatDuration, routeLabel } from "@/features/routes/route-format";
+import { RouteSummary } from "@/features/routes/route-summary";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
 type RouteCardProps = {
   route: PlanRoute;
   label: string;
-  recommended: boolean;
+  /** Set on the Recommended route's card only. */
+  recommendation: Recommendation | null;
 };
 
-function RouteCard({ route, label, recommended }: RouteCardProps) {
+function RouteCard({ route, label, recommendation }: RouteCardProps) {
   const setHoveredRouteId = useTripStore((s) => s.setHoveredRouteId);
   const hovered = useTripStore((s) => s.hoveredRouteId === route.id);
 
@@ -33,8 +37,9 @@ function RouteCard({ route, label, recommended }: RouteCardProps) {
   return (
     <Card
       size="sm"
+      role="article"
       tabIndex={0}
-      aria-label={`${label}: ${formatDistanceMi(route.distance_mi)}, ${formatDuration(route.drive_time_s)} driving`}
+      aria-label={`${label}${recommendation ? " (Recommended)" : ""}: ${formatDistanceMi(route.distance_mi)}, ${formatDuration(route.drive_time_s)} driving`}
       data-hovered={hovered || undefined}
       className="outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring data-hovered:ring-2 data-hovered:ring-primary"
       onMouseEnter={highlight}
@@ -45,24 +50,31 @@ function RouteCard({ route, label, recommended }: RouteCardProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {label}
-          {recommended ? <Badge>Recommended</Badge> : null}
+          {recommendation ? <Badge>Recommended</Badge> : null}
         </CardTitle>
         <CardDescription className="flex flex-wrap gap-x-3 tabular-nums">
           <span>{formatDistanceMi(route.distance_mi)}</span>
           <span>{formatDuration(route.drive_time_s)} driving</span>
         </CardDescription>
+        {recommendation ? <RecommendationReason recommendation={recommendation} /> : null}
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-3">
         <RouteTotalTime route={route} />
+        <RouteSummary summary={route.summary} />
       </CardContent>
     </Card>
   );
 }
 
-/** One card per Route, best first, plus the plan's notice (e.g. fewer than 3 Routes). */
+/**
+ * One card per Route, best first, plus the all-No-Travel banner and the plan's notice
+ * (e.g. fewer than 3 Routes).
+ */
 export function RouteCards({ plan }: { plan: PlanResponse }) {
+  const { recommendation } = plan;
   return (
     <section aria-label="Routes" className="flex flex-col gap-3">
+      {recommendation.all_no_travel ? <NoSafeRouteBanner /> : null}
       {plan.notice ? (
         <Alert>
           <InfoIcon />
@@ -74,7 +86,7 @@ export function RouteCards({ plan }: { plan: PlanResponse }) {
           key={route.id}
           route={route}
           label={routeLabel(index)}
-          recommended={route.id === plan.recommendation.route_id}
+          recommendation={route.id === recommendation.route_id ? recommendation : null}
         />
       ))}
     </section>

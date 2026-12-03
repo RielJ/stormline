@@ -76,8 +76,12 @@ module = [
     "checkpoints.drive_time",
     "rest_stops.hos",
     "weather.forecast_lookup",
+    "weather.open_meteo_parse",
+    "weather.stress_shift",
     "trip_plan.eta",
     "trip_plan.gvw",
+    "heatmap.grid",
+    "heatmap.risk_grid",
 ]
 strict = true
 

@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/heatmap/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Risk level of every Corridor cell for the 49 Slider hours */
+        get: operations["getHeatmap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -323,7 +340,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_trip" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited";
+            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited";
             /** Message */
             message: string;
             /** Field */
@@ -395,6 +412,54 @@ export interface components {
              * @description IANA time zone at the point; "UTC" when none is found
              */
             timezone: string;
+        };
+        /**
+         * HeatmapCell
+         * @description The centre of one Corridor cell.
+         */
+        HeatmapCell: {
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /** HeatmapResponse */
+        HeatmapResponse: {
+            /**
+             * Bbox
+             * @description [west, south, east, north]: outer edges of the outermost cells, degrees
+             */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /**
+             * Cell Deg
+             * @description Cell size in degrees: 0.25, larger (0.05 steps) when the Corridor would need more than 400 cells. Varies by Trip.
+             */
+            cell_deg: number;
+            /**
+             * Cells
+             * @description Cell centres on a global grid, sorted south to north, then west to east; at most 400
+             */
+            cells: components["schemas"]["HeatmapCell"][];
+            /**
+             * Hours
+             * @description Unix seconds of the 49 Slider hours: departure + h hours, h = 0..48
+             */
+            hours: number[];
+            /**
+             * Risk
+             * @description risk[hour][cell]: 0 Low .. 4 No Travel, -1 Unknown
+             */
+            risk: number[][];
+            /**
+             * Provider
+             * @description Weather source, e.g. open-meteo or fixture
+             */
+            provider: string;
         };
     };
     responses: never;
@@ -531,6 +596,55 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    getHeatmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeatmapResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -40,6 +40,11 @@ type PostOk<P extends PostPath> = JsonOf<NonNullable<paths[P]["post"]>["response
 
 type GetPath = { [P in keyof paths]: paths[P]["get"] extends never | undefined ? never : P }[keyof paths];
 type GetOk<P extends GetPath> = JsonOf<NonNullable<paths[P]["get"]>["responses"][200]>;
+type GetPathParams<P extends GetPath> = NonNullable<paths[P]["get"]>["parameters"] extends {
+  path: infer T extends Record<string, string>;
+}
+  ? T
+  : never;
 
 function isErrorBody(body: unknown): body is ApiErrorBody {
   return typeof body === "object" && body !== null && "code" in body && "message" in body;
@@ -81,5 +86,23 @@ export async function apiGet<P extends GetPath>(
 ): Promise<GetOk<P>> {
   const url = `${BASE_URL}${path}?${new URLSearchParams(query).toString()}`;
   const response = await fetch(url, { signal });
+  return parse<GetOk<P>>(response);
+}
+
+/**
+ * Typed GET for a path with parameters, e.g. ("/api/heatmap/{plan_id}", { plan_id }).
+ * Each value is URL-encoded into its `{name}` slot. Errors throw ApiRequestError.
+ */
+export async function apiGetPath<P extends GetPath>(
+  path: P,
+  params: GetPathParams<P> & Record<string, string>,
+  signal?: AbortSignal,
+): Promise<GetOk<P>> {
+  const filled = path.replace(/\{(\w+)\}/g, (slot, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`apiGetPath: no value for ${slot} in ${path}`);
+    return encodeURIComponent(value);
+  });
+  const response = await fetch(BASE_URL + filled, { signal });
   return parse<GetOk<P>>(response);
 }

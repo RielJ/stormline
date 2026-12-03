@@ -18,3 +18,18 @@ export function formatDuration(seconds: number): string {
   if (hours === 0) return `${minutes} min`;
   return `${hours} h ${String(minutes).padStart(2, "0")} min`;
 }
+
+const tenths = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** "1,043.1 mi"; Level miles come rounded to 0.1 mi from the API. */
+export function formatLevelMiles(mi: number): string {
+  return `${tenths.format(mi)} mi`;
+}
+
+/** "0.68", or "Unknown" without known miles; Average risk is a 0–4 Risk score. */
+export function formatAvgRisk(avgRisk: number | null): string {
+  return avgRisk === null ? "Unknown" : avgRisk.toFixed(2);
+}

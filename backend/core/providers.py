@@ -3,6 +3,7 @@
 Tests override any provider with `core.testing.use_providers(...)`.
 """
 
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -38,9 +39,21 @@ def routing_provider() -> RoutingProvider:
     return FixtureRoutingProvider(fixture_dir=Path(settings.ROUTING_FIXTURE_DIR))
 
 
-def weather_provider(scenario: Scenario = "live") -> WeatherProvider:
-    """The WeatherProvider for a scenario. The Stress scenario (wave 2) will return a
-    fixture provider that shifts a recorded storm; until then both scenarios use settings."""
+def weather_provider(
+    scenario: Scenario = "live", depart_utc: datetime | None = None
+) -> WeatherProvider:
+    """The WeatherProvider for a scenario.
+
+    The Stress scenario always replays the recorded storm, moved so that it meets the Trip
+    leaving at `depart_utc` (required for it), whatever WEATHER_PROVIDER or a test override
+    says: it is a fixed recording, offline and the same everywhere. The live scenario reads
+    the settings."""
+    if scenario == "stress":
+        if depart_utc is None:
+            raise ValueError("the Stress scenario needs the Departure time")
+        from weather.providers.stress import StressWeatherProvider
+
+        return StressWeatherProvider(depart_utc=depart_utc)
     if overrides.weather is not None:
         return overrides.weather
     if settings.WEATHER_PROVIDER == "live":
@@ -51,6 +64,15 @@ def weather_provider(scenario: Scenario = "live") -> WeatherProvider:
 
     path = settings.WEATHER_FIXTURE_PATH
     return FixtureWeatherProvider(path=Path(path) if path else None)
+
+
+def heatmap_weather_provider(
+    scenario: Scenario = "live", depart_utc: datetime | None = None
+) -> WeatherProvider:
+    """The WeatherProvider for Heatmap cells: the primary source only. The NWS fallback
+    (ticket 10) is for Checkpoints; it must never be added here, because a fallback for
+    400 cells would spend its quota on a map layer (decided with the user, ticket 11)."""
+    return weather_provider(scenario, depart_utc)
 
 
 def geocode_provider() -> GeocodeProvider:

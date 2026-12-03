@@ -31,5 +31,19 @@ async def cached(key: str, ttl_s: int, fetch: Callable[[], Awaitable[Any]]) -> t
     return value, False
 
 
+async def get_many(keys: list[str]) -> dict[str, Any]:
+    """The cached values among `keys`; missing or expired keys are left out."""
+    if not keys:
+        return {}
+    found: dict[str, Any] = await cache.aget_many(keys)
+    return found
+
+
+async def set_many(values: dict[str, Any], ttl_s: int) -> None:
+    """Store every key of `values` for `ttl_s` seconds."""
+    if values:
+        await cache.aset_many(values, ttl_s)
+
+
 def clear() -> None:
     cache.clear()

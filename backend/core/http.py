@@ -55,14 +55,23 @@ def _semaphore(provider: str) -> asyncio.Semaphore:
 def log_provider_call(
     provider: str, *, status: int | str, latency_ms: float, cache_hit: bool, detail: str = ""
 ) -> None:
+    plan_id = current_plan_id.get()
     logger.info(
         "provider=%s status=%s latency_ms=%.0f cache_hit=%s plan_id=%s %s",
         provider,
         status,
         latency_ms,
         cache_hit,
-        current_plan_id.get(),
+        plan_id,
         detail,
+        # The same fields as record attributes, for structured handlers and tests.
+        extra={
+            "provider": provider,
+            "status": status,
+            "latency_ms": latency_ms,
+            "cache_hit": cache_hit,
+            "plan_id": plan_id,
+        },
     )
 
 
@@ -78,7 +87,10 @@ class ProviderHttp:
         self.transport = transport
         self.timeout_s = timeout_s
 
-    async def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    async def request(
+        self, method: str, url: str, *, log_detail: str = "", **kwargs: Any
+    ) -> httpx.Response:
+        """One HTTP call. `log_detail` is appended to the log line (never put secrets in it)."""
         async with _semaphore(self.provider):
             started = time.perf_counter()
             status: int | str = "error"
@@ -95,7 +107,7 @@ class ProviderHttp:
                     status=status,
                     latency_ms=(time.perf_counter() - started) * 1000,
                     cache_hit=False,
-                    detail=f"{method} {httpx.URL(url).path}",
+                    detail=f"{method} {httpx.URL(url).path} {log_detail}".rstrip(),
                 )
 
     async def get(self, url: str, **kwargs: Any) -> httpx.Response:

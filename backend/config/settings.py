@@ -89,7 +89,9 @@ else:
         "default": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
             "LOCATION": "truck-routing",
-            "OPTIONS": {"MAX_ENTRIES": 5000},
+            # Weather is cached per 0.1° cell and forecast hour: a 400-cell, 49-hour
+            # Heatmap alone is about 20,000 small entries.
+            "OPTIONS": {"MAX_ENTRIES": 100_000},
         }
     }
 

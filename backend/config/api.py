@@ -5,6 +5,7 @@ from ninja import NinjaAPI, Router, Schema
 
 from core.errors import ApiError
 from geocoding.api import router as geocode_router
+from heatmap.api import router as heatmap_router
 from trip_plan.api import router as plan_router
 
 api = NinjaAPI(
@@ -34,3 +35,4 @@ def on_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
 api.add_router("/health", health_router)
 api.add_router("/plan", plan_router)
 api.add_router("/geocode", geocode_router)
+api.add_router("/heatmap", heatmap_router)

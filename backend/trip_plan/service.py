@@ -12,10 +12,15 @@ ticket named in docs/seams/wave-1.md):
 7. weather at ETA  WeatherProvider.hourly (one batched call) + forecast_lookup.conditions_at
 8. risk            risk.rules.grade
 9. ranking         ranking.ranking.rank_routes
+
+`rebuild_trip_plan(plan_id)` runs steps 2-9 from a `plan_id` alone (ADR-0008), and
+`trip_routes(req)` runs steps 2-3 for the Heatmap's Corridor.
 """
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+
+from pydantic import ValidationError
 
 from checkpoints.sampling import place_checkpoints
 from checkpoints.schemas import Checkpoint, CheckpointPlacement
@@ -32,7 +37,7 @@ from routing.providers.base import RoutingError
 from routing.schemas import LatLon, Route, RouteQuery
 from trip_plan.eta import eta_at, total_time_s
 from trip_plan.gvw import gross_vehicle_weight_kg
-from trip_plan.plan_id import encode_plan_id
+from trip_plan.plan_id import InvalidPlanId, decode_plan_id, encode_plan_id
 from trip_plan.schemas import PlanRequest, PlanResponse, PlanRoute
 from trip_plan.timezone import local_to_utc, timezone_at
 from trip_plan.validation import validate_trip
@@ -49,24 +54,61 @@ class _RouteWork:
     etas: list[datetime]
 
 
+@dataclass(frozen=True)
+class TripRoutes:
+    """The Route step of a Trip plan: what the Heatmap needs to rebuild its Corridor."""
+
+    timezone: str
+    depart_utc: datetime
+    routes: list[Route]
+    notice: str | None
+
+
 async def build_trip_plan(req: PlanRequest, now: datetime | None = None) -> PlanResponse:
     now = now or datetime.now(UTC)
     validate_trip(req, now)
+    return await _build(req, encode_plan_id(req))
 
-    plan_id = encode_plan_id(req)
+
+async def rebuild_trip_plan(plan_id: str) -> PlanResponse:
+    """The Trip plan for a `plan_id` on any instance, even one with an empty cache
+    (ADR-0008). `validate_trip` is skipped: the signature proves the Trip passed it when the
+    plan_id was issued, and a departure that has passed since must not break the link."""
+    return await _build(request_from_plan_id(plan_id), plan_id)
+
+
+def request_from_plan_id(plan_id: str) -> PlanRequest:
+    """The Trip inputs inside a `plan_id`; ApiError 400 `invalid_plan_id` if it is not one."""
+    try:
+        return decode_plan_id(plan_id)
+    except (InvalidPlanId, ValidationError) as exc:
+        raise ApiError(
+            400, "invalid_plan_id", "This plan link is invalid. Plan the trip again."
+        ) from exc
+
+
+async def trip_routes(req: PlanRequest) -> TripRoutes:
+    """Steps 2-3: the Routes for a Trip, with the origin's time zone and the departure
+    in UTC. Raises ApiError 502 when no Route is found."""
+    tz_name = timezone_at(req.origin.lat, req.origin.lon)
+    depart_utc = local_to_utc(req.departure_local, tz_name)
+    query = RouteQuery(
+        origin=LatLon(lat=req.origin.lat, lon=req.origin.lon),
+        destination=LatLon(lat=req.destination.lat, lon=req.destination.lon),
+        depart_utc=depart_utc,
+        gvw_kg=gross_vehicle_weight_kg(req.load_lb),
+    )
+    routes, notice = await _routes(query)
+    return TripRoutes(timezone=tz_name, depart_utc=depart_utc, routes=routes, notice=notice)
+
+
+async def _build(req: PlanRequest, plan_id: str) -> PlanResponse:
     with plan_context(plan_id):
-        tz_name = timezone_at(req.origin.lat, req.origin.lon)
-        depart_utc = local_to_utc(req.departure_local, tz_name)
-        query = RouteQuery(
-            origin=LatLon(lat=req.origin.lat, lon=req.origin.lon),
-            destination=LatLon(lat=req.destination.lat, lon=req.destination.lon),
-            depart_utc=depart_utc,
-            gvw_kg=gross_vehicle_weight_kg(req.load_lb),
-        )
-        routes, notice = await _routes(query)
+        trip = await trip_routes(req)
+        depart_utc = trip.depart_utc
 
-        work = [_place(route, req, depart_utc) for route in routes]
-        checkpoints = await _grade_checkpoints(work, req)
+        work = [_place(route, req, depart_utc) for route in trip.routes]
+        checkpoints = await _grade_checkpoints(work, req, depart_utc)
 
         ranking = rank_routes(
             [
@@ -87,8 +129,8 @@ async def build_trip_plan(req: PlanRequest, now: datetime | None = None) -> Plan
         }
         return PlanResponse(
             plan_id=plan_id,
-            timezone=tz_name,
-            notice=notice,
+            timezone=trip.timezone,
+            notice=trip.notice,
             routes=[by_id[route_id] for route_id in ranking.order],
             recommendation=ranking.recommendation,
         )
@@ -115,12 +157,14 @@ def _place(route: Route, req: PlanRequest, depart_utc: datetime) -> _RouteWork:
     return _RouteWork(route=route, placements=placements, rest_stops=rest_stops, etas=etas)
 
 
-async def _grade_checkpoints(work: list[_RouteWork], req: PlanRequest) -> list[list[Checkpoint]]:
+async def _grade_checkpoints(
+    work: list[_RouteWork], req: PlanRequest, depart_utc: datetime
+) -> list[list[Checkpoint]]:
     points = [LatLon(lat=p.position[1], lon=p.position[0]) for w in work for p in w.placements]
     all_etas = [eta for w in work for eta in w.etas]
     series: list[HourlySeries | None]
     try:
-        series = await providers.weather_provider(req.scenario).hourly(
+        series = await providers.weather_provider(req.scenario, depart_utc).hourly(
             points,
             start_utc=min(all_etas) - timedelta(hours=1),
             end_utc=max(all_etas) + timedelta(hours=2),

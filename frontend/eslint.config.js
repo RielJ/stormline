@@ -6,7 +6,13 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "src/shared/api/schema.d.ts"]),
+  globalIgnores([
+    "dist",
+    "src/shared/api/schema.d.ts",
+    "test-results",
+    "playwright-report",
+    "blob-report",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
@@ -34,6 +40,11 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    // Playwright specs and config run in Node; page.evaluate callbacks run in the browser.
+    files: ["e2e/**/*.ts", "playwright.config.ts"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
     // shadcn/ui components export variants next to components.

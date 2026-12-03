@@ -10,8 +10,12 @@ type Rgba = [number, number, number, number];
 const RECOMMENDED: Rgba = [37, 99, 235, 255];
 const ALTERNATIVE: Rgba = [100, 116, 139, 200];
 const HOVERED: Rgba = [234, 88, 12, 255];
+const CASING: Rgba = [255, 255, 255, 230];
 
-/** One PathLayer drawing every Route; the recommended and hovered Routes stand out. */
+/**
+ * PathLayers drawing every Route; the Recommended route stands out (blue, wider, on a white
+ * casing) and the hovered Route is drawn on top in orange.
+ */
 export function useRouteLayers(plan: PlanResponse | undefined): Layer[] {
   const hoveredRouteId = useTripStore((s) => s.hoveredRouteId);
 
@@ -28,7 +32,18 @@ export function useRouteLayers(plan: PlanResponse | undefined): Layer[] {
     const zOf = (route: PlanRoute) =>
       route.id === hoveredRouteId ? 2 : route.id === recommendedId ? 1 : 0;
     const data = plan.routes.toSorted((a, b) => zOf(a) - zOf(b));
+    const recommended = plan.routes.filter((route) => route.id === recommendedId);
     return [
+      new PathLayer<PlanRoute>({
+        id: "route-recommended-casing",
+        data: recommended,
+        getPath: (route) => route.polyline,
+        getColor: CASING,
+        getWidth: 10,
+        widthUnits: "pixels",
+        capRounded: true,
+        jointRounded: true,
+      }),
       new PathLayer<PlanRoute>({
         id: "routes",
         data,

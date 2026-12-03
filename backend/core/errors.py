@@ -4,7 +4,14 @@ from typing import Literal
 
 from core.api_model import ResponseModel
 
-ErrorCode = Literal["invalid_trip", "no_route", "routing_failed", "provider_failed", "rate_limited"]
+ErrorCode = Literal[
+    "invalid_trip",
+    "invalid_plan_id",
+    "no_route",
+    "routing_failed",
+    "provider_failed",
+    "rate_limited",
+]
 
 
 class ErrorOut(ResponseModel):

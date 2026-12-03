@@ -18,6 +18,8 @@ export type ProfilePoint = Schemas["ProfilePoint"];
 export type Suggestion = Schemas["Suggestion"];
 export type TimeZoneOut = Schemas["TimeZoneOut"];
 export type ApiErrorBody = Schemas["ErrorOut"];
+export type HeatmapResponse = Schemas["HeatmapResponse"];
+export type HeatmapCell = Schemas["HeatmapCell"];
 
 export type RiskLevel = Checkpoint["risk_level"];
 export type IntervalMi = PlanRequest["interval_mi"];
