@@ -13,6 +13,18 @@ One `hourly()` call:
    `core.http` caps concurrent requests at `PROVIDER_CONCURRENCY["open_meteo"]`.
 4. Retries a POST on 429, 5xx or a failed connection after 0.5 s, 1 s and 2 s, then
    raises `WeatherError` (the Trip plan service marks those Checkpoints Unknown).
+5. Rate limits (ticket 15). The free API limits each IP to 600 calls a minute, 5,000 an
+   hour and 10,000 a day; its 429 names the limit in the body and sends no Retry-After.
+   - An hourly or daily limit fails at once: no wait inside a request can outlast it.
+   - A minutely limit, when `rate_limit_wait_s` is set (the Heatmap provider only, see
+     `core.providers`), is waited out once: Retry-After if Open-Meteo ever sends one, else
+     `rate_limit_wait_s` (60 s), capped at 65 s, plus 0-5 s of random jitter so batches
+     that hit the same limit do not retry together. Then one more attempt; a second 429
+     fails. The wait is an `asyncio.sleep` outside the `core.http` slot, so other requests
+     keep going. Checkpoints keep the short backoff and then fall over to NWS, which keeps
+     POST /api/plan within its 5 s target.
+   Each 429 logs `reason=minutely|hourly|daily` on the `weather` logger.
+   A failed batch is never cached, so its cells are asked for again on the next call.
 
 Open-Meteo bills each location of a POST as at least one API call (see
 `weather/tests/fixtures/open_meteo/README.md`), so batching saves round trips, not quota;
@@ -24,15 +36,18 @@ the cache.
 """
 
 import asyncio
+import contextlib
+import logging
+import random
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
 from core import cache
-from core.http import ProviderHttp, log_provider_call
+from core.http import ProviderHttp, current_plan_id, log_provider_call
 from routing.schemas import LatLon
 from weather.open_meteo_parse import (
     HOURLY_VARIABLES,
@@ -46,6 +61,8 @@ from weather.open_meteo_parse import (
 from weather.providers.base import WeatherError
 from weather.schemas import HourlySeries
 
+logger = logging.getLogger("weather")
+
 HTTP_PROVIDER = "open_meteo"
 FORECAST_PATH = "/v1/forecast"
 CACHE_NAMESPACE = "weather-hour"
@@ -53,6 +70,11 @@ CACHE_TTL_S = 3600
 # 400 Heatmap cells go out as 4 POSTs; Open-Meteo accepts up to 1,000 locations per call.
 BATCH_SIZE = 100
 RETRY_DELAYS_S: tuple[float, ...] = (0.5, 1.0, 2.0)
+# Waiting out a minutely 429 (Heatmap only): Open-Meteo resets its per-minute counts every
+# 60 s; a Retry-After is honoured up to the cap; the jitter is drawn from [0, JITTER_S].
+MINUTELY_WAIT_S = 60.0
+MAX_RATE_LIMIT_WAIT_S = 65.0
+JITTER_S = 5.0
 CELL_DEG = 0.1
 # Without a window, fetch the 49 hours the Heatmap slider covers.
 DEFAULT_WINDOW = timedelta(hours=48)
@@ -62,6 +84,22 @@ HOUR_S = 3600
 
 Cell = tuple[float, float]
 Sleep = Callable[[float], Awaitable[None]]
+Jitter = Callable[[], float]
+RateLimit = Literal["minutely", "hourly", "daily"]
+
+
+def _jitter() -> float:
+    return random.uniform(0.0, JITTER_S)
+
+
+def rate_limit_of(response: httpx.Response) -> RateLimit | None:
+    """Which free-API limit a 429 names, from Open-Meteo's `reason` text."""
+    try:
+        reason = (error_reason(response.json()) or "").lower()
+    except ValueError:
+        return None
+    limits: tuple[RateLimit, ...] = ("minutely", "hourly", "daily")
+    return next((limit for limit in limits if reason.startswith(limit)), None)
 
 
 def round_cell(point: LatLon) -> Cell:
@@ -109,6 +147,8 @@ class OpenMeteoWeatherProvider:
         cache_ttl_s: int = CACHE_TTL_S,
         retry_delays_s: Sequence[float] = RETRY_DELAYS_S,
         sleep: Sleep = asyncio.sleep,
+        rate_limit_wait_s: float | None = None,
+        jitter: Jitter = _jitter,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.transport = transport
@@ -116,6 +156,9 @@ class OpenMeteoWeatherProvider:
         self.cache_ttl_s = cache_ttl_s
         self.retry_delays_s = tuple(retry_delays_s)
         self.sleep = sleep
+        # None: a minutely 429 gets the short backoff like any other (Checkpoints).
+        self.rate_limit_wait_s = rate_limit_wait_s
+        self.jitter = jitter
         self.http = ProviderHttp(HTTP_PROVIDER, transport=transport)
 
     async def hourly(
@@ -213,8 +256,11 @@ class OpenMeteoWeatherProvider:
     async def _post(self, body: dict[str, Any]) -> Any:
         url = f"{self.base_url}{FORECAST_PATH}"
         locations = len(body["latitude"])
-        delays = (*self.retry_delays_s, None)
-        for attempt, delay in enumerate(delays, start=1):
+        delays = list(self.retry_delays_s)
+        waited = False
+        attempt = 0
+        while True:
+            attempt += 1
             detail = f"locations={locations} attempt={attempt}"
             try:
                 response = await self.http.post(url, json=body, log_detail=detail)
@@ -223,9 +269,9 @@ class OpenMeteoWeatherProvider:
                 # Trip plan for tens of seconds.
                 raise WeatherError("Open-Meteo did not answer in time.") from exc
             except httpx.TransportError as exc:
-                if delay is None:
+                if not delays:
                     raise WeatherError("Could not reach Open-Meteo.") from exc
-                await self.sleep(delay)
+                await self.sleep(delays.pop(0))
                 continue
 
             status = response.status_code
@@ -236,13 +282,50 @@ class OpenMeteoWeatherProvider:
                     raise WeatherError(
                         "Open-Meteo returned a response the app could not read."
                     ) from exc
-            if status == httpx.codes.TOO_MANY_REQUESTS or status >= 500:
-                if delay is None:
+            if status == httpx.codes.TOO_MANY_REQUESTS:
+                limit = rate_limit_of(response)
+                if limit in ("hourly", "daily"):
+                    self._log_limit(limit, locations, attempt, "action=fail")
                     raise WeatherError(self._message(response))
-                await self.sleep(delay)
+                if limit == "minutely" and self.rate_limit_wait_s is not None:
+                    if waited:
+                        self._log_limit(limit, locations, attempt, "action=fail")
+                        raise WeatherError(self._message(response))
+                    wait_s = self._rate_limit_wait(response) + self.jitter()
+                    self._log_limit(limit, locations, attempt, f"action=wait wait_s={wait_s:.1f}")
+                    waited = True
+                    # asyncio.sleep, after core.http has released its slot.
+                    await self.sleep(wait_s)
+                    continue
+                self._log_limit(
+                    limit, locations, attempt, "action=backoff" if delays else "action=fail"
+                )
+            if status == httpx.codes.TOO_MANY_REQUESTS or status >= 500:
+                if not delays:
+                    raise WeatherError(self._message(response))
+                await self.sleep(delays.pop(0))
                 continue
             raise WeatherError(self._message(response))
-        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _rate_limit_wait(self, response: httpx.Response) -> float:
+        """Retry-After in seconds if given, else `rate_limit_wait_s`; at most the cap."""
+        assert self.rate_limit_wait_s is not None
+        wait = self.rate_limit_wait_s
+        with contextlib.suppress(ValueError):  # absent, or an HTTP date: use the default
+            wait = float(response.headers.get("retry-after", ""))
+        return max(0.0, min(wait, MAX_RATE_LIMIT_WAIT_S))
+
+    @staticmethod
+    def _log_limit(limit: RateLimit | None, locations: int, attempt: int, action: str) -> None:
+        logger.warning(
+            "provider=%s status=429 reason=%s locations=%d attempt=%d %s plan_id=%s",
+            HTTP_PROVIDER,
+            limit or "unknown",
+            locations,
+            attempt,
+            action,
+            current_plan_id.get(),
+        )
 
     @staticmethod
     def _message(response: httpx.Response) -> str:

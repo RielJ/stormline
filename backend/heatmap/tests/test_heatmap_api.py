@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import time_machine
 from ninja.responses import NinjaJSONEncoder
@@ -32,6 +33,8 @@ from risk.schemas import RISK_SCORE
 from routing.tomtom_parse import parse_tomtom_routes
 from trip_plan.service import rebuild_trip_plan
 from weather.providers.base import WeatherError
+from weather.providers.open_meteo import MINUTELY_WAIT_S, OpenMeteoWeatherProvider
+from weather.tests import open_meteo_replay
 
 WEATHER = Path(__file__).parent / "fixtures" / "steady-wind-hourly-rain.json"
 HOUR = 3600
@@ -254,3 +257,72 @@ def test_heatmap_is_rate_limited_per_ip(client, frozen):
 
     assert statuses[:60] == [200] * 60
     assert statuses[60] == 429
+
+
+# ---------------------------------------------------------------- Open-Meteo limits (ticket 15)
+
+MINUTELY_429 = {
+    "error": True,
+    "reason": "Minutely API request limit exceeded. Please try again in one minute.",
+}
+
+
+class OpenMeteoLimitingShortBatches:
+    """Open-Meteo through a fake transport: while `limited`, it answers 429 (minutely) to
+    every POST of fewer than 100 locations, the corridor's last batch; all else is replayed."""
+
+    def __init__(self) -> None:
+        self.limited = True
+        self.statuses: list[int] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if self.limited and len(body["latitude"]) < 100:
+            self.statuses.append(429)
+            return httpx.Response(429, json=MINUTELY_429)
+        self.statuses.append(200)
+        return httpx.Response(200, json=open_meteo_replay.recorded_answer(body))
+
+    def provider(self, sleeps: open_meteo_replay.Sleeps) -> OpenMeteoWeatherProvider:
+        return OpenMeteoWeatherProvider(
+            open_meteo_replay.BASE_URL,
+            transport=httpx.MockTransport(self),
+            sleep=sleeps,
+            rate_limit_wait_s=MINUTELY_WAIT_S,
+            jitter=lambda: 1.0,
+        )
+
+
+def test_a_rate_limited_batch_is_unknown_never_low_and_is_not_cached(client):
+    with time_machine.travel(RECORDED_NOW, tick=False):
+        with use_providers(routing=routing_fixture(), weather=weather_fixture(WEATHER)):
+            plan_id = post_plan(client)["plan_id"]
+
+        open_meteo = OpenMeteoLimitingShortBatches()
+        sleeps = open_meteo_replay.Sleeps()
+        with use_providers(routing=routing_fixture(), weather=open_meteo.provider(sleeps)):
+            limited = get_heatmap(client, plan_id)
+
+            # One wait for the minute to reset, one retry, still 429: Unknown (-1), not Low.
+            assert limited.status_code == 200, limited.content
+            assert sleeps.delays == [MINUTELY_WAIT_S + 1.0]
+            assert open_meteo.statuses.count(429) == 2
+            first = limited.json()
+            n = len(first["cells"])
+            short = n - n % 100  # the last batch, the one Open-Meteo refused
+            assert n % 100 and open_meteo.statuses.count(200) == n // 100
+            for row in first["risk"]:
+                assert all(v == -1 for v in row[short:])
+            # The recording covers about 30 of the 48 hours; compare those.
+            recorded = [
+                h for h, row in enumerate(first["risk"]) if all(v >= 0 for v in row[:short])
+            ]
+            assert len(recorded) >= 24
+
+            # Nothing was cached for the failed cells: a clean run gets real values.
+            open_meteo.limited = False
+            clean = get_heatmap(client, plan_id).json()
+
+    assert clean["cells"] == first["cells"]
+    for hour in recorded:
+        assert all(v >= 0 for v in clean["risk"][hour])

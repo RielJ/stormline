@@ -30,6 +30,7 @@ from datetime import datetime
 from typing import Any
 
 import httpx
+from django.conf import settings
 
 from core import cache
 from core.http import ProviderHttp, log_provider_call
@@ -38,6 +39,7 @@ from weather.nws_parse import GridCell, NwsParseError, parse_gridpoints, parse_p
 from weather.schemas import HourlySeries
 
 DEFAULT_BASE_URL = "https://api.weather.gov"
+# The default for settings.NWS_USER_AGENT.
 USER_AGENT = "(spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)"
 HTTP_PROVIDER = "nws"
 POINT_DECIMALS = 4
@@ -65,12 +67,13 @@ class NwsWeatherProvider:
         base_url: str = DEFAULT_BASE_URL,
         transport: httpx.AsyncBaseTransport | None = None,
         *,
-        user_agent: str = USER_AGENT,
+        user_agent: str | None = None,
         point_ttl_s: int = POINT_TTL_S,
         grid_ttl_s: int = GRID_TTL_S,
     ) -> None:
         self.base_url = base_url.rstrip("/")
-        self.user_agent = user_agent
+        # settings.NWS_USER_AGENT (env NWS_USER_AGENT) defaults to USER_AGENT.
+        self.user_agent = user_agent or getattr(settings, "NWS_USER_AGENT", USER_AGENT)
         self.point_ttl_s = point_ttl_s
         self.grid_ttl_s = grid_ttl_s
         self.http = ProviderHttp(HTTP_PROVIDER, transport=transport)

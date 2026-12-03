@@ -1,0 +1,122 @@
+# Render Blueprint (ticket 15): the Django API, the static frontend and an optional cache,
+# all on free plans. Create it in the dashboard: New > Blueprint > this repository.
+#
+# Hostnames: Render names a service <name>.onrender.com, adding a short suffix when that name
+# is taken. The two URLs below (VITE_API_BASE_URL, CORS_ALLOWED_ORIGINS) assume no suffix. If
+# Render added one, change both values here to the real hostnames and push: the frontend
+# bakes VITE_API_BASE_URL in at build time, and the API allows only CORS_ALLOWED_ORIGINS.
+#
+# Secrets: none in this file. TOMTOM_API_KEY is `sync: false` (the dashboard asks for it
+# when the Blueprint is created); DJANGO_SECRET_KEY is generated once by Render.
+
+services:
+  # ------------------------------------------------------------------ API (Django Ninja)
+  - type: web
+    name: rielj-truck-routing-api
+    runtime: python
+    plan: free
+    # Same region as the Key Value instance: a free web service reaches it over Render's
+    # private network only within one region.
+    region: oregon
+    rootDir: backend
+    # Render adds uv because backend/uv.lock exists. --locked fails the build if the lockfile
+    # and pyproject.toml disagree; --no-dev leaves out pytest, ruff and mypy.
+    buildCommand: uv sync --locked --no-dev
+    # One uvicorn process: the Ninja views are async, so one event loop serves concurrent
+    # requests in the free plan's 512 MB. Django has no ASGI lifespan, so it is turned off.
+    # uvicorn has no request timeout, so a long Heatmap call is never cut short.
+    startCommand: uv run --no-sync uvicorn config.asgi:application --host 0.0.0.0 --port $PORT --lifespan off --no-server-header --timeout-graceful-shutdown 20
+    healthCheckPath: /api/health
+    envVars:
+      # backend/.python-version says 3.13; Render's default is 3.14, which pyproject.toml
+      # does not allow. PYTHON_VERSION must be a full version.
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: DJANGO_DEBUG
+        value: "false"
+      # Signs every plan_id (ADR-0008). Generated once; every instance and every deploy
+      # shares it, so a shared Trip link keeps working. Settings refuse to start without it.
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # The static site below. The API allows this one origin and no other (ticket 15).
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://rielj-truck-routing.onrender.com
+      # Per-visitor rate limits: Cloudflare, in front of every onrender.com service, sets
+      # this header to the real client address (see config/settings.py, client IP).
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      # Live providers here; local runs default to the recorded fixtures.
+      - key: ROUTING_PROVIDER
+        value: live
+      - key: WEATHER_PROVIDER
+        value: live
+      - key: GEOCODE_PROVIDER
+        value: live
+      - key: TOMTOM_API_KEY
+        sync: false
+      # Open-Meteo's free API limits each IP: 600 calls/min, 5,000/h, 10,000/day, and
+      # Render's outbound IPs are shared with other Render services. The Heatmap waits out
+      # a per-minute 429 once (60 s + 0-5 s jitter); hourly and daily 429s leave cells
+      # Unknown. The API logs every 429 as `status=429 reason=minutely|hourly|daily`. If the
+      # logs show reason=hourly or reason=daily, point this at a proxy or a self-hosted
+      # Open-Meteo (ADR-0002).
+      - key: OPEN_METEO_BASE_URL
+        value: https://api.open-meteo.com
+      - key: PHOTON_BASE_URL
+        value: https://photon.komoot.io
+      # api.weather.gov asks for a contact in the User-Agent.
+      - key: NWS_USER_AGENT
+        value: (spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)
+      # Cache choice: Render's free plan includes one Key Value (Redis-compatible) instance,
+      # so the geocoding, routing and weather caches and the rate-limit counters live there
+      # and survive the API spinning down after 15 idle minutes. Fallback: delete this entry
+      # (and the keyvalue service below) and the API uses its in-process cache; the signed
+      # plan_id still lets it rebuild any Trip plan (ADR-0008), it only calls providers more.
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rielj-truck-routing-cache
+          property: connectionString
+
+  # ------------------------------------------------------------------ cache
+  - type: keyvalue
+    name: rielj-truck-routing-cache
+    plan: free
+    region: oregon
+    # A cache: when the free instance's memory is full, drop the least recently used keys
+    # instead of refusing writes.
+    maxmemoryPolicy: allkeys-lru
+    # Reachable only from Render's private network (the API), never from the internet.
+    ipAllowList: []
+
+  # ------------------------------------------------------------------ frontend (static)
+  - type: web
+    name: rielj-truck-routing
+    runtime: static
+    # Runs from the repo root: one pnpm lockfile for the workspace.
+    buildCommand: bash scripts/render/build-frontend.sh
+    staticPublishPath: frontend/dist
+    buildFilter:
+      paths:
+        - frontend/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - scripts/render/**
+    headers:
+      # Vite fingerprints everything under /assets, so browsers may keep it for a year.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # Single-page app: every path without a file serves index.html (Trips live in the URL).
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # The API's public URL, without a trailing slash. Read at build time (Vite), so a
+      # change needs a new frontend deploy.
+      - key: VITE_API_BASE_URL
+        value: https://rielj-truck-routing-api.onrender.com

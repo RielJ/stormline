@@ -62,12 +62,15 @@ def heatmap_weather_provider(
 ) -> WeatherProvider:
     """The WeatherProvider for Heatmap cells: the primary source only. The NWS fallback
     (ticket 10) is for Checkpoints; it must never be added here, because a fallback for
-    400 cells would spend its quota on a map layer (decided with the user, ticket 11)."""
-    return _primary_weather_provider(scenario, depart_utc)
+    400 cells would spend its quota on a map layer (decided with the user, ticket 11).
+
+    Live, it waits out Open-Meteo's per-minute limit once (ticket 15): the Heatmap loads
+    in the background, so a minute's wait beats grey cells. Checkpoints never wait."""
+    return _primary_weather_provider(scenario, depart_utc, heatmap=True)
 
 
 def _primary_weather_provider(
-    scenario: Scenario = "live", depart_utc: datetime | None = None
+    scenario: Scenario = "live", depart_utc: datetime | None = None, *, heatmap: bool = False
 ) -> WeatherProvider:
     """The Stress recording, a test override, Open-Meteo (live) or the fixture."""
     if scenario == "stress":
@@ -79,9 +82,12 @@ def _primary_weather_provider(
     if overrides.weather is not None:
         return overrides.weather
     if settings.WEATHER_PROVIDER == "live":
-        from weather.providers.open_meteo import OpenMeteoWeatherProvider
+        from weather.providers.open_meteo import MINUTELY_WAIT_S, OpenMeteoWeatherProvider
 
-        return OpenMeteoWeatherProvider(base_url=settings.OPEN_METEO_BASE_URL)
+        return OpenMeteoWeatherProvider(
+            base_url=settings.OPEN_METEO_BASE_URL,
+            rate_limit_wait_s=MINUTELY_WAIT_S if heatmap else None,
+        )
     from weather.providers.fixture import FixtureWeatherProvider
 
     path = settings.WEATHER_FIXTURE_PATH

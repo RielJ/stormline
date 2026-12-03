@@ -10,6 +10,8 @@ dependencies = [
     "httpx>=0.28",
     "timezonefinder>=6.5",
     "redis>=5.2",
+    "uvicorn>=0.55",
+    "django-cors-headers>=4.9",
 ]
 
 [dependency-groups]
@@ -19,6 +21,8 @@ dev = [
     "time-machine>=2.16",
     "ruff>=0.9",
     "mypy>=1.14",
+    "pyyaml>=6.0",
+    "types-pyyaml>=6.0",
 ]
 
 [tool.uv]

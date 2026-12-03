@@ -73,6 +73,17 @@ def test_the_defaults_are_api_weather_gov_and_the_project_user_agent():
     assert USER_AGENT == "(spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)"
 
 
+def test_the_user_agent_comes_from_the_nws_user_agent_setting(settings):
+    """NWS asks for a contact in the User-Agent; a deploy can set its own (ticket 15)."""
+    settings.NWS_USER_AGENT = "(truck-routing-staging, ops@example.com)"
+    replay = NwsReplay()
+    hourly(replay.provider(), [WOODRIDGE])
+
+    assert {r.headers["user-agent"] for r in replay.requests} == {
+        "(truck-routing-staging, ops@example.com)"
+    }
+
+
 def test_points_are_sent_with_at_most_4_decimals():
     replay = NwsReplay()
     hourly(replay.provider(), [LatLon(lat=41.123912345, lon=-100.765449999)])

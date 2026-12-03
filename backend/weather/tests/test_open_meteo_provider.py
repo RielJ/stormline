@@ -10,84 +10,36 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
 import time_machine
 
 from core import cache
-from core.http import plan_context
+from core.http import ProviderHttp, plan_context
 from core.testing import RECORDED_NOW, plan_request, routing_fixture, use_providers
 from routing.schemas import LatLon
 from trip_plan.schemas import PlanRequest
 from trip_plan.service import build_trip_plan
 from weather.providers.base import WeatherError
-from weather.providers.open_meteo import OpenMeteoWeatherProvider
-
-FIXTURES = Path(__file__).parent / "fixtures" / "open_meteo"
-RECORDING = json.loads((FIXTURES / "woodridge-denver.json").read_text(encoding="utf-8"))
-RECORDED_REQUEST = json.loads((FIXTURES / "woodridge-denver.request.json").read_text("utf-8"))
-RECORDED_CELLS = list(zip(RECORDED_REQUEST["latitude"], RECORDED_REQUEST["longitude"], strict=True))
-START = datetime(2026, 12, 3, 13, tzinfo=UTC)
-END = datetime(2026, 12, 4, 18, tzinfo=UTC)
-WINDOW_HOURS = 30
-BASE_URL = "https://open-meteo.example.test"
-
-
-def _unix(iso_hour: str) -> int:
-    return int(datetime.fromisoformat(iso_hour).replace(tzinfo=UTC).timestamp())
-
-
-def recorded_answer(body: dict[str, Any]) -> Any:
-    """What Open-Meteo would answer, built from the recording."""
-    first, last = _unix(body["start_hour"][0]), _unix(body["end_hour"][0])
-    out = []
-    for lat, lon in zip(body["latitude"], body["longitude"], strict=True):
-        i = min(
-            range(len(RECORDED_CELLS)),
-            key=lambda k: max(abs(RECORDED_CELLS[k][0] - lat), abs(RECORDED_CELLS[k][1] - lon)),
-        )
-        item = json.loads(json.dumps(RECORDING[i]))
-        hourly = item["hourly"]
-        keep = [j for j, t in enumerate(hourly["time"]) if first <= t <= last]
-        item["hourly"] = {name: [values[j] for j in keep] for name, values in hourly.items()}
-        item["latitude"], item["longitude"] = lat, lon
-        out.append(item)
-    return out[0] if len(out) == 1 else out
-
-
-class Replay:
-    """MockTransport handler: keeps every request; answers from the recording unless the
-    next scripted status says otherwise."""
-
-    def __init__(self, statuses: list[int] | None = None) -> None:
-        self.requests: list[httpx.Request] = []
-        self.statuses = list(statuses or [])
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if self.statuses:
-            status = self.statuses.pop(0)
-            if status != 200:
-                return httpx.Response(status, json={"error": True, "reason": f"scripted {status}"})
-        return httpx.Response(200, json=recorded_answer(json.loads(request.content)))
-
-    @property
-    def bodies(self) -> list[dict[str, Any]]:
-        return [json.loads(r.content) for r in self.requests]
-
-    def provider(self, **kwargs: Any) -> OpenMeteoWeatherProvider:
-        return OpenMeteoWeatherProvider(BASE_URL, transport=httpx.MockTransport(self), **kwargs)
-
-
-class Sleeps:
-    def __init__(self) -> None:
-        self.delays: list[float] = []
-
-    async def __call__(self, delay: float) -> None:
-        self.delays.append(delay)
+from weather.providers.open_meteo import (
+    MAX_RATE_LIMIT_WAIT_S,
+    MINUTELY_WAIT_S,
+    OpenMeteoWeatherProvider,
+)
+from weather.tests.open_meteo_replay import (
+    BASE_URL,
+    END,
+    FIXTURES,
+    RECORDED_CELLS,
+    RECORDED_REQUEST,
+    RECORDING,
+    START,
+    WINDOW_HOURS,
+    Replay,
+    Sleeps,
+    recorded_answer,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -321,6 +273,155 @@ def test_it_gives_up_after_three_retries():
     assert sleeps.delays == [0.5, 1.0, 2.0]
 
 
+# ---------------------------------------------------------------- 429 limits (ticket 15)
+# Open-Meteo's free API limits each IP per minute, hour and day. Its 429 names the limit in
+# the body and sends no Retry-After. Only the Heatmap provider waits out a minutely limit.
+
+MINUTELY = "Minutely API request limit exceeded. Please try again in one minute."
+HOURLY = "Hourly API request limit exceeded. Please try again in the next hour."
+DAILY = "Daily API request limit exceeded. Please try again tomorrow."
+
+
+class Limited:
+    """MockTransport handler: answers 429 with `reason` for the first `times` POSTs."""
+
+    def __init__(self, reason: str, times: int, headers: dict[str, str] | None = None) -> None:
+        self.reason = reason
+        self.times = times
+        self.headers = headers or {}
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if len(self.requests) <= self.times:
+            body = {"error": True, "reason": self.reason}
+            return httpx.Response(429, json=body, headers=self.headers)
+        return httpx.Response(200, json=recorded_answer(json.loads(request.content)))
+
+    def heatmap_provider(self, sleeps: Sleeps, jitter: float = 2.5) -> OpenMeteoWeatherProvider:
+        return OpenMeteoWeatherProvider(
+            BASE_URL,
+            transport=httpx.MockTransport(self),
+            rate_limit_wait_s=MINUTELY_WAIT_S,
+            sleep=sleeps,
+            jitter=lambda: jitter,
+        )
+
+
+def test_heatmap_waits_out_a_minutely_limit_once_then_retries():
+    limited = Limited(MINUTELY, times=1)
+    sleeps = Sleeps()
+
+    series = hourly(limited.heatmap_provider(sleeps), route_points())
+
+    assert sleeps.delays == [MINUTELY_WAIT_S + 2.5]
+    assert len(limited.requests) == 2
+    assert all(s is not None for s in series)
+
+
+def test_the_wait_honours_retry_after_up_to_the_cap():
+    sleeps = Sleeps()
+    hourly(Limited(MINUTELY, 1, {"Retry-After": "20"}).heatmap_provider(sleeps), route_points())
+    hourly(Limited(MINUTELY, 1, {"Retry-After": "900"}).heatmap_provider(sleeps), grid(3))
+
+    assert sleeps.delays == [20 + 2.5, MAX_RATE_LIMIT_WAIT_S + 2.5]
+
+
+def test_the_default_jitter_spreads_retries_over_five_seconds():
+    provider = OpenMeteoWeatherProvider(BASE_URL, rate_limit_wait_s=MINUTELY_WAIT_S)
+    draws = [provider.jitter() for _ in range(500)]
+
+    assert all(0 <= d <= 5 for d in draws)
+    assert max(draws) - min(draws) > 1  # not a constant
+    assert provider.sleep is asyncio.sleep  # the wait never blocks the event loop's thread
+
+
+@pytest.mark.parametrize("reason", [HOURLY, DAILY])
+def test_hourly_and_daily_limits_fail_at_once_without_waiting(reason):
+    limited = Limited(reason, times=10)
+    sleeps = Sleeps()
+
+    with pytest.raises(WeatherError, match="limit exceeded"):
+        hourly(limited.heatmap_provider(sleeps), route_points())
+
+    assert sleeps.delays == []
+    assert len(limited.requests) == 1
+
+
+def test_a_minutely_limit_that_outlasts_the_wait_fails():
+    limited = Limited(MINUTELY, times=2)
+    sleeps = Sleeps()
+
+    with pytest.raises(WeatherError, match="Minutely API request limit exceeded"):
+        hourly(limited.heatmap_provider(sleeps), route_points())
+
+    assert sleeps.delays == [MINUTELY_WAIT_S + 2.5]
+    assert len(limited.requests) == 2
+
+
+def test_a_failed_cell_is_never_cached():
+    sleeps = Sleeps()
+    with pytest.raises(WeatherError):
+        hourly(Limited(MINUTELY, times=2).heatmap_provider(sleeps), route_points())
+
+    clean = Replay()
+    series = hourly(clean.provider(), route_points())
+
+    assert len(clean.requests) == 1  # nothing was served from the cache
+    assert all(s is not None for s in series)
+
+
+def test_checkpoints_do_not_wait_out_a_minutely_limit():
+    """POST /api/plan keeps its short backoff and then falls over to NWS (5 s target)."""
+    limited = Limited(MINUTELY, times=10)
+    sleeps = Sleeps()
+    provider = OpenMeteoWeatherProvider(
+        BASE_URL, transport=httpx.MockTransport(limited), sleep=sleeps
+    )
+
+    with pytest.raises(WeatherError):
+        hourly(provider, route_points())
+
+    assert sleeps.delays == [0.5, 1.0, 2.0]
+
+
+def test_the_wait_holds_no_concurrency_slot(settings):
+    """While one batch waits out the limit, other Open-Meteo calls still go out."""
+    settings.PROVIDER_CONCURRENCY = {**settings.PROVIDER_CONCURRENCY, "open_meteo": 1}
+    other = ProviderHttp("open_meteo", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    during_wait: list[int] = []
+
+    async def sleep(delay: float) -> None:
+        response = await asyncio.wait_for(other.get(f"{BASE_URL}/v1/forecast"), timeout=2)
+        during_wait.append(response.status_code)
+
+    limited = Limited(MINUTELY, times=1)
+    provider = OpenMeteoWeatherProvider(
+        BASE_URL,
+        transport=httpx.MockTransport(limited),
+        rate_limit_wait_s=MINUTELY_WAIT_S,
+        sleep=sleep,
+    )
+    hourly(provider, route_points())
+
+    assert during_wait == [200]
+
+
+def test_a_429_logs_which_limit_was_hit(caplog):
+    with caplog.at_level(logging.INFO, logger="weather"), plan_context("plan-abc"):
+        hourly(Limited(MINUTELY, times=1).heatmap_provider(Sleeps()), route_points())
+        with pytest.raises(WeatherError):
+            hourly(Limited(DAILY, times=1).heatmap_provider(Sleeps()), grid(2))
+
+    messages = [r.getMessage() for r in caplog.records if r.name == "weather"]
+    assert len(messages) == 2
+    assert "provider=open_meteo status=429 reason=minutely" in messages[0]
+    assert "wait_s=62.5" in messages[0]
+    assert "plan_id=plan-abc" in messages[0]
+    assert "provider=open_meteo status=429 reason=daily" in messages[1]
+    assert "wait_s=" not in messages[1]
+
+
 def test_a_400_is_not_retried():
     body = json.loads((FIXTURES / "error-end-hour-out-of-range.json").read_text("utf-8"))
     requests: list[httpx.Request] = []
@@ -438,3 +539,18 @@ def test_a_trip_plan_grades_checkpoints_from_the_live_provider():
     # Rain is forecast along the route on the recorded day. (Denver's snow ends before the
     # truck arrives the next morning.)
     assert any(cp.rain_in and cp.rain_in > 0 for cp in graded)
+
+
+def test_live_wiring_only_the_heatmap_waits_out_a_minutely_limit(settings):
+    from core import providers
+    from weather.providers.failover import FailoverWeatherProvider
+
+    settings.WEATHER_PROVIDER = "live"
+    heatmap = providers.heatmap_weather_provider()
+    checkpoints = providers.weather_provider()
+
+    assert isinstance(heatmap, OpenMeteoWeatherProvider)
+    assert heatmap.rate_limit_wait_s == MINUTELY_WAIT_S == 60
+    assert isinstance(checkpoints, FailoverWeatherProvider)
+    assert isinstance(checkpoints.primary, OpenMeteoWeatherProvider)
+    assert checkpoints.primary.rate_limit_wait_s is None
