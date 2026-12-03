@@ -9,6 +9,8 @@ import { E2E_API_PORT, E2E_WEB_PORT } from "./e2e/ports";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // The map flows draw with software WebGL: they take 20–30 s even on a quiet machine.
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

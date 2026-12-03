@@ -3,11 +3,11 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Layer } from "@deck.gl/core";
 import type { Map as MaplibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Map, NavigationControl, type MapRef } from "react-map-gl/maplibre";
+import { AttributionControl, Map, NavigationControl, type MapRef } from "react-map-gl/maplibre";
 
 import type { Bounds } from "@/shared/map/bounds";
 import { DeckOverlay } from "@/shared/map/deck-overlay";
-import { createMapCamera, MapCameraContext } from "@/shared/map/map-camera";
+import { createMapCamera, layoutPads, MapCameraContext } from "@/shared/map/map-camera";
 import { INITIAL_VIEW, OPENFREEMAP_STYLE } from "@/shared/map/map-style";
 
 type MapShellProps = {
@@ -19,20 +19,43 @@ type MapShellProps = {
   pickingRadius?: number;
   /** Overlays positioned over the map (tooltips, legends). They may call `useMapCamera()`. */
   children?: ReactNode;
+  /**
+   * Rendered inside `<Map>`, after the deck.gl overlay: these get react-map-gl's MapContext
+   * (`useMap()`, `<Marker>`) as well as `useMapCamera()`.
+   */
+  mapOverlays?: ReactNode;
 };
 
-const FIT_PADDING = 48;
 const FIT_DURATION_MS = 1200;
 
-export function MapShell({ layers, fitTo, pickingRadius = 0, children }: MapShellProps) {
+/**
+ * Every data source's credit, always shown in full (story 77): the tiles' own credit arrives
+ * only with the style, so all four are listed here.
+ */
+const CREDITS = [
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>',
+  '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>',
+  'Weather: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC-BY 4.0</a>)',
+  'Routing: <a href="https://www.tomtom.com/" target="_blank" rel="noreferrer">TomTom</a>',
+];
+
+export function MapShell({
+  layers,
+  fitTo,
+  pickingRadius = 0,
+  children,
+  mapOverlays,
+}: MapShellProps) {
   const mapRef = useRef<MapRef>(null);
   // The camera handle needs the map instance; it exists once the map has loaded.
   const [map, setMap] = useState<MaplibreMap | null>(null);
 
   // Sync the external map camera with the latest bounds.
   useEffect(() => {
-    if (!fitTo) return;
-    mapRef.current?.fitBounds(fitTo, { padding: FIT_PADDING, duration: FIT_DURATION_MS });
+    const ref = mapRef.current;
+    if (!fitTo || !ref) return;
+    // Frame the Routes between the cards and above the dock (the layout's idle pad).
+    ref.fitBounds(fitTo, { padding: layoutPads(ref.getMap()).idle, duration: FIT_DURATION_MS });
   }, [fitTo]);
 
   const camera = useMemo(() => createMapCamera(map, fitTo), [map, fitTo]);
@@ -46,9 +69,12 @@ export function MapShell({ layers, fitTo, pickingRadius = 0, children }: MapShel
           initialViewState={INITIAL_VIEW}
           mapStyle={OPENFREEMAP_STYLE}
           style={{ width: "100%", height: "100%" }}
+          attributionControl={false}
         >
-          <NavigationControl position="top-right" />
+          <AttributionControl position="bottom-left" compact={false} customAttribution={CREDITS} />
+          <NavigationControl position="bottom-right" showCompass={false} />
           <DeckOverlay layers={layers} pickingRadius={pickingRadius} />
+          {mapOverlays}
         </Map>
         {children}
       </div>

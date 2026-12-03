@@ -6,8 +6,8 @@ import {
   levelMilesRow,
   openApp,
   planWoodridgeDenver,
-  routeCardByDistance,
   setLoadWeight,
+  showRoute,
 } from "./support/app";
 import { expectColorAt, hoverCheckpoint, leaveMap, projector } from "./support/map";
 
@@ -51,7 +51,8 @@ test("E2E 3: raising the Load weight from 25,000 to 45,000 lb turns a 38 mph Che
   await expect(tooltip.getByRole("row", { name: /^Wind/ })).toContainText("High");
   await expect(tooltip).not.toContainText("Load rule");
 
-  const card = routeCardByDistance(page, route.distance_mi);
+  // The I-80 Route's detail in the Recommendation card; the selection follows its id.
+  const card = await showRoute(page, light, I80);
   await expect(levelMilesRow(card, "High")).toHaveText(miles("High", "100.0"));
   await expect(levelMilesRow(card, "Severe")).toHaveText(miles("Severe", "125.0"));
   await expect(levelMilesRow(card, "No Travel")).toHaveText(miles("No Travel", "0.0"));

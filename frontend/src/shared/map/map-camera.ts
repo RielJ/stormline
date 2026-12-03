@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 
 import type { LonLat } from "@/shared/api/types";
 import type { Bounds } from "@/shared/map/bounds";
+import { cameraPads, fitPadding, type CameraPads } from "@/shared/layout/layout-metrics";
 
 /** Pixels kept clear on every side, or on each side separately. */
 export type CameraPadding = number | { top: number; right: number; bottom: number; left: number };
@@ -38,6 +39,11 @@ export type MapCamera = {
   fitBounds: (bounds: Bounds, motion?: CameraMotion & { maxZoom?: number }) => Promise<void>;
   /** The box MapShell frames for the current Trip plan (its `fitTo`), or null before one. */
   overview: Bounds | null;
+  /**
+   * The paddings that keep the layout's cards, dock and status pill clear, for the window
+   * and map as they are now. The idle and cine pads are shrunk to fit a narrow map.
+   */
+  pads: () => CameraPads;
 };
 
 type Padding = { top: number; right: number; bottom: number; left: number };
@@ -101,6 +107,21 @@ function moveAndWait(
   });
 }
 
+/** The layout pads for the current window, the idle and cine ones fitted to `map`. */
+export function layoutPads(map: MaplibreMap | null): CameraPads {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const container = map?.getContainer();
+  const size = container
+    ? { width: container.clientWidth, height: container.clientHeight }
+    : viewport;
+  const pads = cameraPads(viewport);
+  return {
+    ...pads,
+    idle: fitPadding(pads.idle, size),
+    cine: fitPadding(pads.cine, size),
+  };
+}
+
 /** A MapCamera over `map`; before the map has loaded (null) every move resolves at once. */
 export function createMapCamera(map: MaplibreMap | null, overview: Bounds | null): MapCamera {
   return {
@@ -121,6 +142,7 @@ export function createMapCamera(map: MaplibreMap | null, overview: Bounds | null
         loaded.fitBounds(bounds, maplibreCamera(motion, { withDuration: true }), eventData),
       ),
     overview,
+    pads: () => layoutPads(map),
   };
 }
 

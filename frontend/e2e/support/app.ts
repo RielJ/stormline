@@ -66,21 +66,37 @@ export async function setLoadWeight(page: Page, loadLb: number): Promise<PlanRes
   return plan;
 }
 
-/** The Route cards, best first. */
-export function routeCards(page: Page) {
-  return page.getByRole("region", { name: "Routes" }).getByRole("article");
+/** The Recommendation card's route switcher buttons, best first (Route A, B, C). */
+export function routeSwitcher(page: Page) {
+  return page
+    .getByRole("complementary", { name: "Recommended route" })
+    .getByRole("group", { name: "Show route details" })
+    .getByRole("button");
 }
 
-/** The card of one Route by its distance text, e.g. "987 mi". */
-export function routeCardByDistance(page: Page, distanceMi: number) {
-  return routeCards(page).filter({
-    hasText: `${Math.round(distanceMi).toLocaleString("en-US")} mi`,
-  });
+/**
+ * The shown Route's detail in the Recommendation card. Its accessible name starts with the
+ * Route letter ("Route A: 987 mi, …"); it follows the switcher and the lanes.
+ */
+export function routeDetail(page: Page) {
+  return page.getByTestId("route-detail");
 }
 
-/** One Level miles row of a Route card, e.g. "Severe 125.0 mi". */
-export function levelMilesRow(card: ReturnType<typeof routeCards>, label: string) {
-  return card
+/**
+ * Shows one Route's detail by its id and returns the detail. The selection is the Route's
+ * id, so it keeps showing that Route when a re-plan changes the ranking.
+ */
+export async function showRoute(page: Page, plan: PlanResponse, routeId: string) {
+  const index = plan.routes.findIndex((r) => r.id === routeId);
+  if (index < 0) throw new Error(`The plan has no Route ${routeId}`);
+  await routeSwitcher(page).nth(index).click();
+  await expect(routeSwitcher(page).nth(index)).toHaveAttribute("aria-pressed", "true");
+  return routeDetail(page);
+}
+
+/** One Level miles row of a Route detail, e.g. "Severe 125.0 mi". */
+export function levelMilesRow(detail: ReturnType<typeof routeDetail>, label: string) {
+  return detail
     .getByRole("list", { name: "Level miles" })
     .getByRole("listitem")
     .filter({ hasText: new RegExp(`^${label}`) });

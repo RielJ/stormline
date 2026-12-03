@@ -1,9 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import type { Checkpoint, LonLat, PlanResponse } from "@/shared/api/types";
-
-/** Must match `FIT_PADDING` in shared/map/map-shell.tsx: the map frames every Route. */
-const FIT_PADDING_PX = 48;
+import { cameraPads, fitPadding } from "@/shared/layout/layout-metrics";
 
 type Rgb = [number, number, number];
 export type Point = { x: number; y: number };
@@ -21,12 +19,21 @@ type Project = (position: LonLat) => Point;
 
 /**
  * Where positions land on the page once the map has framed `plan`. MapLibre's fitBounds
- * centres the box's Mercator midpoint and picks the zoom at which the box fills the map
- * less the padding, so the camera follows from the Routes and the map's size alone.
+ * centres the box's Mercator midpoint in the map less the padding (the layout's idle pad,
+ * which keeps the cards and the dock clear) and picks the zoom at which the box fills that
+ * area, so the camera follows from the Routes and the map's size alone.
  */
 export async function projector(page: Page, plan: PlanResponse): Promise<Project> {
-  const box = await page.getByRole("main").boundingBox();
-  if (!box) throw new Error("The map is not on the page");
+  const box = await page.locator(".maplibregl-map").boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || !viewport) throw new Error("The map is not on the page");
+  const pad = fitPadding(cameraPads(viewport).idle, box);
+  const inner = {
+    x: box.x + pad.left,
+    y: box.y + pad.top,
+    width: box.width - pad.left - pad.right,
+    height: box.height - pad.top - pad.bottom,
+  };
 
   let west = Infinity;
   let east = -Infinity;
@@ -41,15 +48,12 @@ export async function projector(page: Page, plan: PlanResponse): Promise<Project
       south = Math.max(south, p.y);
     }
   }
-  const scale = Math.min(
-    (box.width - 2 * FIT_PADDING_PX) / (east - west),
-    (box.height - 2 * FIT_PADDING_PX) / (south - north),
-  );
+  const scale = Math.min(inner.width / (east - west), inner.height / (south - north));
   return (position) => {
     const p = mercator(position);
     return {
-      x: box.x + box.width / 2 + (p.x - (west + east) / 2) * scale,
-      y: box.y + box.height / 2 + (p.y - (north + south) / 2) * scale,
+      x: inner.x + inner.width / 2 + (p.x - (west + east) / 2) * scale,
+      y: inner.y + inner.height / 2 + (p.y - (north + south) / 2) * scale,
     };
   };
 }

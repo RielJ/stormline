@@ -49,24 +49,25 @@
 }
 
 :root {
+  /* v6 "Day shift" light tokens (v6.css .v2.v6): slate text, blue accent. */
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: #0f172a;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: #0f172a;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f6;
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f6;
+  --muted-foreground: #475569;
+  --accent: #eef2f6;
+  --accent-foreground: #0f172a;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: #dde3ea;
+  --input: #dde3ea;
+  --ring: #2563eb;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -126,5 +127,118 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* ---------- v6 "Day shift" layout: floating cards over a full-bleed light map ---------- */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --slide: 360ms;
+  --shadow-pop: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 28px rgb(15 23 42 / 0.14);
+}
+
+@layer base {
+  /* A visible focus ring on everything reachable by keyboard (story 76). */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.floating-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+}
+
+/* The cards slide out while a playback runs (v6.css cinema), then come back. */
+.cinema-left,
+.cinema-right,
+.cinema-down {
+  transition:
+    transform var(--slide) var(--ease-out),
+    opacity var(--slide) var(--ease-out),
+    visibility 0s linear 0s;
+}
+[data-cinema] .cinema-left,
+[data-cinema] .cinema-right,
+[data-cinema] .cinema-down {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--slide) var(--ease-in-out),
+    opacity 240ms ease,
+    visibility 0s linear var(--slide);
+}
+[data-cinema] .cinema-left {
+  transform: translateX(calc(-100% - 40px));
+}
+[data-cinema] .cinema-right {
+  transform: translateX(calc(100% + 40px));
+}
+[data-cinema] .cinema-down {
+  transform: translateY(calc(100% + 40px));
+}
+
+.status-pill {
+  animation: status-pill-drop 320ms var(--ease-out) both;
+}
+.status-pill-dot {
+  animation: status-pill-rec 1.6s ease-out infinite;
+}
+@keyframes status-pill-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@keyframes status-pill-rec {
+  0% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgb(220 38 38 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0);
+  }
+}
+
+/* The playhead is a full-width layer translated by --p, so it moves on the compositor. */
+.lane-playhead {
+  transform: translateX(calc(var(--p, 0) * 100%));
+}
+
+/* MapLibre's credits and zoom buttons sit above the dock (v2.css). The .maplibregl-map
+ * prefix outranks MapLibre's own `bottom: 0`, which loads after this file in a build. */
+.maplibregl-map .maplibregl-ctrl-bottom-left,
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  bottom: calc(var(--dock-reach, 0px) + 4px);
+}
+.maplibregl-ctrl-attrib {
+  background: rgb(255 255 255 / 0.85) !important;
+}
+[data-cinema] .maplibregl-ctrl-bottom-left,
+[data-cinema] .maplibregl-ctrl-bottom-right {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinema-left,
+  .cinema-right,
+  .cinema-down,
+  [data-cinema] .cinema-left,
+  [data-cinema] .cinema-right,
+  [data-cinema] .cinema-down {
+    transition:
+      opacity 150ms ease,
+      visibility 0s linear 150ms;
+    transform: none;
+  }
+  .status-pill,
+  .status-pill-dot {
+    animation: none;
   }
 }

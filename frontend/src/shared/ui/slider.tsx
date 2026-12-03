@@ -10,8 +10,14 @@ function Slider({
   max = 100,
   thumbLabel,
   thumbValueText,
+  trackClassName,
+  thumbClassName,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & {
+  /** Extra classes for the track (the dock's timeline hides it behind its lanes). */
+  trackClassName?: string;
+  /** Extra classes for each thumb. */
+  thumbClassName?: string;
   /** Accessible name of each thumb (Radix puts the role "slider" on the thumb, not the root). */
   thumbLabel?: string;
   /** Spoken value of each thumb, e.g. "32 hours after departure". */
@@ -37,7 +43,10 @@ function Slider({
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+        className={cn(
+          "relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1",
+          trackClassName,
+        )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
@@ -50,7 +59,10 @@ function Slider({
           key={index}
           aria-label={thumbLabel}
           aria-valuetext={thumbValueText}
-          className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
+          className={cn(
+            "relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50",
+            thumbClassName,
+          )}
         />
       ))}
     </SliderPrimitive.Root>

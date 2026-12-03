@@ -1,0 +1,56 @@
+import { X } from "lucide-react";
+
+import type { PlanResponse } from "@/shared/api/types";
+import { Button } from "@/shared/ui/button";
+import { usePlaybackStore } from "@/features/playback/playback-store";
+import { formatDistanceMi, formatDuration, routeLabel } from "@/features/routes/route-format";
+
+type StatusPillProps = {
+  plan: PlanResponse;
+  onExit: () => void;
+};
+
+/**
+ * The status pill while a playback runs (v6 `.v6-cine`): what plays, Esc and ✕ to end it.
+ * Shown from the intro until the camera is back at the overview.
+ */
+export function StatusPill({ plan, onExit }: StatusPillProps) {
+  const active = usePlaybackStore((s) => s.phase !== "idle");
+  const mode = usePlaybackStore((s) => s.mode);
+  const routeId = usePlaybackStore((s) => s.routeId);
+  if (!active) return null;
+
+  const index = plan.routes.findIndex((r) => r.id === routeId);
+  const route = plan.routes[index];
+  const [title, detail] =
+    mode === "one" && route
+      ? [
+          `Driving ${routeLabel(index)}`,
+          `${formatDistanceMi(route.distance_mi)} · ${formatDuration(route.total_time_s)}`,
+        ]
+      : [`Playing all ${plan.routes.length} routes`, "same departure, side by side"];
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-4 z-[22] flex justify-center px-3">
+      <div
+        data-testid="playback-pill"
+        className="status-pill pointer-events-auto flex h-11 max-w-full items-center gap-2.5 rounded-xl border bg-card py-0 pr-1.5 pl-3.5 shadow-[var(--shadow-pop)]"
+      >
+        <span aria-hidden className="status-pill-dot size-2 flex-none rounded-full bg-red-600" />
+        <span role="status" className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+          <b className="text-base font-bold">{title}</b>
+          <span className="truncate text-[13px] text-muted-foreground max-md:hidden">{detail}</span>
+        </span>
+        <kbd
+          aria-hidden
+          className="inline-grid h-5 min-w-5 place-items-center rounded-[5px] border bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground max-md:hidden"
+        >
+          Esc
+        </kbd>
+        <Button variant="ghost" size="icon" aria-label="Exit playback" onClick={onExit}>
+          <X />
+        </Button>
+      </div>
+    </div>
+  );
+}
