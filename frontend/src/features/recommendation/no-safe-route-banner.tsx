@@ -11,9 +11,7 @@ export function NoSafeRouteBanner() {
     <Alert variant="destructive">
       <OctagonAlert />
       <AlertTitle>No safe route at this departure — consider delaying.</AlertTitle>
-      <AlertDescription>
-        Even Route A, the least bad, crosses No Travel weather.
-      </AlertDescription>
+      <AlertDescription>Even Route A, the least bad, crosses No Travel weather.</AlertDescription>
     </Alert>
   );
 }

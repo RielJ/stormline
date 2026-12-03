@@ -127,7 +127,7 @@ Shared helpers in `core/`:
 
 - The dependencies and lockfiles (`pnpm-lock.yaml`, `backend/uv.lock`) are fixed for wave 1. Later wave 1 nodes do not touch them.
 - `maplibre-gl` is pinned to `~5.24`. deck.gl 9.4's `MapboxOverlay` reads `map.transform`, which MapLibre 6 removed ([visgl/deck.gl#10501](https://github.com/visgl/deck.gl/issues/10501)).
-- `typescript` is pinned to `~6.0` because typescript-eslint does not support TS 7 yet.
+- The frontend uses `typescript` `~7.0` (the native port; eslint was replaced by oxlint and oxfmt). TypeScript 7 has no JS compiler API, so openapi-typescript lives in its own workspace package, `scripts/gen-types/`, with TypeScript 6.
 - The API client is a small typed `fetch` wrapper, not openapi-fetch, because openapi-fetch's `Readable<>` widens the `[lon, lat]` tuples.
 - mypy uses the pydantic plugin. It is strict on the pure modules and relaxed for `*.tests.*`.
-- Import rules: eslint bans `../` with the message "use the @/ alias", and ruff TID252 bans all relative imports.
+- Import rules: oxlint bans `../` with the message "use the @/ alias", and ruff TID252 bans all relative imports.

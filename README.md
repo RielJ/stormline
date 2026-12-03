@@ -37,7 +37,8 @@ Checks:
 ```sh
 pnpm test:api      # pytest
 pnpm typecheck     # tsc + mypy
-pnpm lint          # eslint + ruff (import rules: @/ alias, absolute Python imports)
+pnpm lint          # oxlint + oxfmt check + ruff (import rules: @/ alias, absolute Python imports)
+pnpm --filter frontend format   # format the frontend with oxfmt
 pnpm gen:types     # regenerate frontend/src/shared/api/schema.d.ts from the OpenAPI schema
 pnpm types:check   # fail if the committed types are stale
 ```

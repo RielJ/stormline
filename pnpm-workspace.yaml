@@ -1,2 +1,9 @@
 packages:
   - frontend
+  # openapi-typescript with TypeScript 6; see its package.json.
+  - scripts/gen-types
+
+peerDependencyRules:
+  allowedVersions:
+    # openapi-typescript declares ^5.x; it works on 6.
+    openapi-typescript>typescript: "6"

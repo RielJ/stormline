@@ -1,7 +1,7 @@
 import { mergeConfig } from "vite";
 
 // The app's own config, so the E2E build never drifts from it; only ports and outDir change.
-// eslint-disable-next-line no-restricted-imports -- the frontend root is outside the @/ alias (src/).
+// oxlint-disable-next-line no-restricted-imports -- the frontend root is outside the @/ alias (src/).
 import appConfig from "../vite.config.ts";
 import { E2E_API_PORT, E2E_WEB_PORT } from "./ports.ts";
 

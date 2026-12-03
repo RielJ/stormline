@@ -125,7 +125,12 @@ export function pointOnRouteOnly(
 async function pixelsAround(page: Page, point: Point, radius = 1): Promise<Rgb[]> {
   const size = radius * 2 + 1;
   const png = await page.screenshot({
-    clip: { x: Math.round(point.x) - radius, y: Math.round(point.y) - radius, width: size, height: size },
+    clip: {
+      x: Math.round(point.x) - radius,
+      y: Math.round(point.y) - radius,
+      width: size,
+      height: size,
+    },
     animations: "allow",
   });
   return page.evaluate(async (base64) => {
@@ -140,7 +145,8 @@ async function pixelsAround(page: Page, point: Point, radius = 1): Promise<Rgb[]
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, image.width, image.height);
     const out: [number, number, number][] = [];
-    for (let i = 0; i < data.length; i += 4) out.push([data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0]);
+    for (let i = 0; i < data.length; i += 4)
+      out.push([data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0]);
     return out;
   }, png.toString("base64"));
 }

@@ -9,7 +9,8 @@ Code is grouped by feature, not by layer. Feature names follow the domain glossa
 - `features/<feature>/`: everything for one feature (components, hooks, map layers, store slice), for example `trip-form`, `routes`, `checkpoints`, `rest-stops`, `risk`, `recommendation`, `heatmap`, `playback`, `stress-scenario`.
 - `shared/`: code used by several features: shadcn/ui components, the API client, generated API types and the map shell.
 - `app/`: the app entry point, providers and the page that assembles the features.
-- Imports: use the `@/` alias (`@/features/routes/route-card`, `@/shared/ui/button`). `./` is allowed only for files in the same folder. Never import with `../`; eslint rejects it.
+- Imports: use the `@/` alias (`@/features/routes/route-card`, `@/shared/ui/button`). `./` is allowed only for files in the same folder. Never import with `../`; oxlint rejects it.
+- Lint with oxlint (`frontend/.oxlintrc.json`) and format with oxfmt (`frontend/.oxfmtrc.json`). There is no eslint or prettier. Run `pnpm --filter frontend lint:fix` to apply fixes and formatting.
 - A feature may import any file of another feature. There is no index-only rule.
 
 ### Backend (`backend/`)

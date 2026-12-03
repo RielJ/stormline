@@ -1,0 +1,9 @@
+{
+  "name": "gen-types",
+  "private": true,
+  "description": "openapi-typescript for scripts/gen-types.sh. It needs TypeScript's JS compiler API, which TypeScript 7 (used by the frontend) does not ship, so it keeps TypeScript 6 here.",
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~6.0.3"
+  }
+}

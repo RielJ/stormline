@@ -16,7 +16,13 @@ export type DepartureCheck =
   | { kind: "too-late"; message: string };
 
 /** The allowed Departure times, as wall-clock strings in `timeZone`. */
-export function departureWindow({ now, timeZone }: { now: Date; timeZone: string }): DepartureWindow {
+export function departureWindow({
+  now,
+  timeZone,
+}: {
+  now: Date;
+  timeZone: string;
+}): DepartureWindow {
   return {
     earliest: toLocalInput(now, timeZone),
     latest: toLocalInput(new Date(now.getTime() + MAX_DAYS_AHEAD * DAY_MS), timeZone),

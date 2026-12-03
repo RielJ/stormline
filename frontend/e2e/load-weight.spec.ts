@@ -41,7 +41,11 @@ test("E2E 3: raising the Load weight from 25,000 to 45,000 lb turns a 38 mph Che
   expect(windy.risk_level).toBe("high");
 
   const point = (await projector(page, light))(windy.position);
-  await expectColorAt(page, { point, color: RISK_STYLES.high.color, what: "The 38 mph Checkpoint" });
+  await expectColorAt(page, {
+    point,
+    color: RISK_STYLES.high.color,
+    what: "The 38 mph Checkpoint",
+  });
   let tooltip = await hoverCheckpoint(page, { point, routeId: I80, checkpoint: windy });
   await expect(tooltip).toContainText("38 mph");
   await expect(tooltip.getByRole("row", { name: /^Wind/ })).toContainText("High");

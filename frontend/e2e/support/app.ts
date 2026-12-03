@@ -73,7 +73,9 @@ export function routeCards(page: Page) {
 
 /** The card of one Route by its distance text, e.g. "987 mi". */
 export function routeCardByDistance(page: Page, distanceMi: number) {
-  return routeCards(page).filter({ hasText: `${Math.round(distanceMi).toLocaleString("en-US")} mi` });
+  return routeCards(page).filter({
+    hasText: `${Math.round(distanceMi).toLocaleString("en-US")} mi`,
+  });
 }
 
 /** One Level miles row of a Route card, e.g. "Severe 125.0 mi". */

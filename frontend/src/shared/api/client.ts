@@ -30,7 +30,9 @@ export class ApiRequestError extends Error {
 
 type JsonOf<R> = R extends { content: { "application/json": infer T } } ? T : never;
 
-type PostPath = { [P in keyof paths]: paths[P]["post"] extends never | undefined ? never : P }[keyof paths];
+type PostPath = {
+  [P in keyof paths]: paths[P]["post"] extends never | undefined ? never : P;
+}[keyof paths];
 type PostBody<P extends PostPath> = NonNullable<paths[P]["post"]>["requestBody"] extends {
   content: { "application/json": infer B };
 }
@@ -38,7 +40,9 @@ type PostBody<P extends PostPath> = NonNullable<paths[P]["post"]>["requestBody"]
   : never;
 type PostOk<P extends PostPath> = JsonOf<NonNullable<paths[P]["post"]>["responses"][200]>;
 
-type GetPath = { [P in keyof paths]: paths[P]["get"] extends never | undefined ? never : P }[keyof paths];
+type GetPath = {
+  [P in keyof paths]: paths[P]["get"] extends never | undefined ? never : P;
+}[keyof paths];
 type GetOk<P extends GetPath> = JsonOf<NonNullable<paths[P]["get"]>["responses"][200]>;
 type GetPathParams<P extends GetPath> = NonNullable<paths[P]["get"]>["parameters"] extends {
   path: infer T extends Record<string, string>;

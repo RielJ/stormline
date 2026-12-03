@@ -72,8 +72,7 @@ export function HeatmapSlider({
     <div className={PANEL}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="flex items-center gap-2 font-medium">
-          Heatmap +{hour} h
-          {stressScenario ? <StressScenarioBadge /> : null}
+          Heatmap +{hour} h{stressScenario ? <StressScenarioBadge /> : null}
         </span>
         <span className="text-muted-foreground tabular-nums">{clock}</span>
       </div>

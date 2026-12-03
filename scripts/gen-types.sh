@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 uv run --quiet --directory "$root/backend" python manage.py export_openapi_schema \
   --api config.api.api --output "$tmp/openapi.json" --indent 2
-pnpm --silent --dir "$root/frontend" exec openapi-typescript "$tmp/openapi.json" \
+pnpm --silent --dir "$root/scripts/gen-types" exec openapi-typescript "$tmp/openapi.json" \
   --output "$tmp/schema.d.ts" >/dev/null
 
 if [ "${1:-}" = "--check" ]; then
