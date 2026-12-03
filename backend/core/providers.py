@@ -47,7 +47,29 @@ def weather_provider(
     The Stress scenario always replays the recorded storm, moved so that it meets the Trip
     leaving at `depart_utc` (required for it), whatever WEATHER_PROVIDER or a test override
     says: it is a fixed recording, offline and the same everywhere. The live scenario reads
-    the settings."""
+    the settings: live is Open-Meteo, falling over to NWS once Open-Meteo has given up
+    (ADR-0002); NWS is for Checkpoints only, see `heatmap_weather_provider`."""
+    if scenario != "stress" and overrides.weather is None and settings.WEATHER_PROVIDER == "live":
+        from weather.providers.failover import FailoverWeatherProvider
+        from weather.providers.nws import NwsWeatherProvider
+
+        return FailoverWeatherProvider(_primary_weather_provider(), NwsWeatherProvider())
+    return _primary_weather_provider(scenario, depart_utc)
+
+
+def heatmap_weather_provider(
+    scenario: Scenario = "live", depart_utc: datetime | None = None
+) -> WeatherProvider:
+    """The WeatherProvider for Heatmap cells: the primary source only. The NWS fallback
+    (ticket 10) is for Checkpoints; it must never be added here, because a fallback for
+    400 cells would spend its quota on a map layer (decided with the user, ticket 11)."""
+    return _primary_weather_provider(scenario, depart_utc)
+
+
+def _primary_weather_provider(
+    scenario: Scenario = "live", depart_utc: datetime | None = None
+) -> WeatherProvider:
+    """The Stress recording, a test override, Open-Meteo (live) or the fixture."""
     if scenario == "stress":
         if depart_utc is None:
             raise ValueError("the Stress scenario needs the Departure time")
@@ -64,15 +86,6 @@ def weather_provider(
 
     path = settings.WEATHER_FIXTURE_PATH
     return FixtureWeatherProvider(path=Path(path) if path else None)
-
-
-def heatmap_weather_provider(
-    scenario: Scenario = "live", depart_utc: datetime | None = None
-) -> WeatherProvider:
-    """The WeatherProvider for Heatmap cells: the primary source only. The NWS fallback
-    (ticket 10) is for Checkpoints; it must never be added here, because a fallback for
-    400 cells would spend its quota on a map layer (decided with the user, ticket 11)."""
-    return weather_provider(scenario, depart_utc)
 
 
 def geocode_provider() -> GeocodeProvider:

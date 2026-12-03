@@ -29,6 +29,11 @@ export function formatLevelMiles(mi: number): string {
   return `${tenths.format(mi)} mi`;
 }
 
+/** "512.3 mi without forecast": a Route's Unknown miles, in the Level miles format. */
+export function formatMilesWithoutForecast(unknownMi: number): string {
+  return `${formatLevelMiles(unknownMi)} without forecast`;
+}
+
 /** "0.68", or "Unknown" without known miles; Average risk is a 0–4 Risk score. */
 export function formatAvgRisk(avgRisk: number | null): string {
   return avgRisk === null ? "Unknown" : avgRisk.toFixed(2);

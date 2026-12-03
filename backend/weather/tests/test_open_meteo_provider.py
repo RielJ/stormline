@@ -125,11 +125,13 @@ def test_one_post_asks_for_mph_inch_and_unix_time_at_the_base_url():
 
 
 def test_the_base_url_comes_from_settings(settings):
-    from core.providers import weather_provider
+    from core.providers import heatmap_weather_provider
 
     settings.WEATHER_PROVIDER = "live"
     settings.OPEN_METEO_BASE_URL = "https://proxy.example.test/"
-    provider = weather_provider("live")
+    # The Heatmap's provider is Open-Meteo alone; Checkpoints wrap it with the NWS fallback
+    # (test_failover_provider.py).
+    provider = heatmap_weather_provider("live")
 
     assert isinstance(provider, OpenMeteoWeatherProvider)
     assert provider.base_url == "https://proxy.example.test"

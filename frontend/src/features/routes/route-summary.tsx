@@ -1,6 +1,12 @@
 import type { RiskLevel, RouteSummary as RouteSummaryData } from "@/shared/api/types";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
-import { formatAvgRisk, formatLevelMiles } from "@/features/routes/route-format";
+import {
+  formatAvgRisk,
+  formatLevelMiles,
+  formatMilesWithoutForecast,
+} from "@/features/routes/route-format";
+
+const UnknownIcon = RISK_STYLES.unknown.icon;
 
 /** Worst first, so the levels that decide the Ranking read first. */
 const LEVELS = [
@@ -34,10 +40,12 @@ function LevelBar({ summary }: { summary: RouteSummaryData }) {
 }
 
 /**
- * A Route's summary: Level miles for every Risk level including Unknown, Average risk, and
- * a note when too many miles are Unknown for it to be recommended.
+ * A Route's summary: Level miles for every Risk level including Unknown, Average risk, a
+ * warning with the miles that have no forecast, and a note when too many miles are Unknown
+ * for it to be recommended.
  */
 export function RouteSummary({ summary }: { summary: RouteSummaryData }) {
+  const unknownMi = summary.level_miles.unknown;
   return (
     <div className="flex flex-col gap-2">
       <LevelBar summary={summary} />
@@ -65,6 +73,16 @@ export function RouteSummary({ summary }: { summary: RouteSummaryData }) {
         <span className="font-medium tabular-nums">{formatAvgRisk(summary.avg_risk)}</span>
         <span className="text-muted-foreground"> of 4</span>
       </p>
+      {unknownMi > 0 ? (
+        <p className="flex items-center gap-1 text-xs" data-testid="unknown-miles">
+          <UnknownIcon
+            aria-hidden
+            className="size-3.5"
+            style={{ color: riskCssColor("unknown") }}
+          />
+          {formatMilesWithoutForecast(unknownMi)}
+        </p>
+      ) : null}
       {summary.eligible ? null : (
         <p className="text-xs text-muted-foreground">
           Not eligible to be recommended: more than 20% of its miles have no forecast.

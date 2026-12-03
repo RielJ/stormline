@@ -5,7 +5,8 @@ import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Slider } from "@/shared/ui/slider";
 import { formatEta } from "@/features/checkpoints/format-eta";
-import { MAX_SLIDER_HOUR, useSliderHour } from "@/features/heatmap/slider-hour-store";
+import { MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
+import { usePlaybackStore } from "@/features/playback/playback-store";
 import { StressScenarioBadge } from "@/features/stress-scenario/stress-scenario-badge";
 
 type HeatmapSliderProps = {
@@ -38,8 +39,9 @@ export function HeatmapSlider({
   timeZone,
   stressScenario,
 }: HeatmapSliderProps) {
-  const hour = useSliderHour((s) => s.hour);
-  const setHour = useSliderHour((s) => s.setHour);
+  // The slider shows and steps whole hours; playback (ticket 12) sets fractional ones.
+  const hour = usePlaybackStore((s) => wholeHour(s.hour));
+  const setHour = usePlaybackStore((s) => s.setHour);
 
   if (isError) {
     return (
@@ -84,7 +86,7 @@ export function HeatmapSlider({
         step={1}
         value={[hour]}
         onValueChange={([next]) => {
-          if (next !== undefined) setHour(next);
+          if (next !== undefined) setHour(wholeHour(next));
         }}
       />
     </div>

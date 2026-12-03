@@ -12,6 +12,7 @@
     "lint:fix": "oxlint --fix . && oxfmt .",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
+    "test:unit": "node --test 'src/**/*.test.ts'",
     "test:e2e": "playwright test"
   },
   "dependencies": {
