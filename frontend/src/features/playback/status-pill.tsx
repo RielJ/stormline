@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import type { PlanResponse } from "@/shared/api/types";
 import { Button } from "@/shared/ui/button";
 import { usePlaybackStore } from "@/features/playback/playback-store";
-import { formatDistanceMi, formatDuration, routeLabel } from "@/features/routes/route-format";
+import { formatDuration, routeLabel } from "@/features/routes/route-format";
+import { useUnits } from "@/shared/units/units-store";
 
 type StatusPillProps = {
   plan: PlanResponse;
@@ -18,6 +19,7 @@ export function StatusPill({ plan, onExit }: StatusPillProps) {
   const active = usePlaybackStore((s) => s.phase !== "idle");
   const mode = usePlaybackStore((s) => s.mode);
   const routeId = usePlaybackStore((s) => s.routeId);
+  const units = useUnits();
   if (!active) return null;
 
   const index = plan.routes.findIndex((r) => r.id === routeId);
@@ -26,7 +28,7 @@ export function StatusPill({ plan, onExit }: StatusPillProps) {
     mode === "one" && route
       ? [
           `Driving ${routeLabel(index)}`,
-          `${formatDistanceMi(route.distance_mi)} · ${formatDuration(route.total_time_s)}`,
+          `${units.distance(route.distance_mi)} · ${formatDuration(route.total_time_s)}`,
         ]
       : [`Playing all ${plan.routes.length} routes`, "same departure, side by side"];
 

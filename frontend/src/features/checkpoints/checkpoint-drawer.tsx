@@ -7,7 +7,8 @@ import { Button } from "@/shared/ui/button";
 import { useCheckpointDrawer } from "@/features/checkpoints/checkpoint-drawer-store";
 import { formatEta } from "@/features/checkpoints/format-eta";
 import { nearbyRange } from "@/features/checkpoints/worst-checkpoint";
-import { dayClock, departureMs, formatMiles } from "@/features/playback/playback-format";
+import { dayClock, departureMs } from "@/features/playback/playback-format";
+import { useUnits } from "@/shared/units/units-store";
 import { clampHour, MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { RiskDetails } from "@/features/risk/risk-details";
@@ -34,6 +35,7 @@ export function CheckpointDrawer({ plan }: { plan: PlanResponse }) {
   const show = useCheckpointDrawer((s) => s.show);
   const close = useCheckpointDrawer((s) => s.close);
   const phase = usePlaybackStore((s) => s.phase);
+  const units = useUnits();
   const ref = useRef<HTMLElement>(null);
   const open = shown !== null;
 
@@ -105,9 +107,7 @@ export function CheckpointDrawer({ plan }: { plan: PlanResponse }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain p-4 text-sm">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-medium tabular-nums">
-            mile {formatMiles(checkpoint.distance_mi)}
-          </span>
+          <span className="font-medium tabular-nums">{units.milepost(checkpoint.distance_mi)}</span>
           <LevelLabel level={checkpoint.risk_level} />
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -152,7 +152,7 @@ export function CheckpointDrawer({ plan }: { plan: PlanResponse }) {
                 onClick={() => show(k)}
               >
                 <LevelLabel level={cp.risk_level} />
-                <span className="tabular-nums">mile {formatMiles(cp.distance_mi)}</span>
+                <span className="tabular-nums">{units.milepost(cp.distance_mi)}</span>
                 <span className="tabular-nums">
                   {dayClock(
                     departMs,

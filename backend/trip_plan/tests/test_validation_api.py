@@ -1,5 +1,7 @@
 """API seam: POST /api/plan refuses invalid Trips (validate_trip)."""
 
+from datetime import datetime
+
 import pytest
 import time_machine
 
@@ -100,3 +102,33 @@ def test_departure_with_an_offset_keeps_its_offset(plan):
     # 12:00Z exactly, written with an explicit UTC offset.
     response = plan(departure_local="2026-12-03T12:00:00+00:00")
     assert response.status_code == 200, response.content
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field", "phrase"),
+    [
+        ({"hos_driven_h": 11.5}, "hos_driven_h", "between 0 and 11 h"),
+        ({"hos_driven_h": -1}, "hos_driven_h", "between 0 and 11 h"),
+        ({"hos_driven_h": 9, "hos_since_break_h": 8.5}, "hos_since_break_h", "between 0 and 8 h"),
+        ({"hos_driven_h": 2, "hos_since_break_h": 3}, "hos_since_break_h", "more than"),
+    ],
+)
+def test_hours_already_driven_out_of_range_are_refused(plan, overrides, field, phrase):
+    assert_invalid(plan(**overrides), field, phrase)
+
+
+def test_hours_already_driven_bring_the_first_rest_stop_forward(plan):
+    rested = plan().json()["routes"][0]["rest_stops"][0]
+    tired = plan(hos_driven_h=7, hos_since_break_h=7).json()["routes"][0]["rest_stops"][0]
+
+    # Same departure, so the Break due after 1 more hour starts well before the rested one.
+    assert tired["kind"] == "break"
+    assert datetime.fromisoformat(tired["start_utc"]) < datetime.fromisoformat(rested["start_utc"])
+
+
+def test_a_plan_id_from_before_hours_driven_still_decodes():
+    from trip_plan.plan_id import decode_plan_id, encode_plan_id
+    from trip_plan.schemas import PlanRequest
+
+    old = PlanRequest.model_validate(plan_request())
+    assert decode_plan_id(encode_plan_id(old)).hos_driven_h == 0

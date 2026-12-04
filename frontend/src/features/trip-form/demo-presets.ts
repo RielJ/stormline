@@ -1,9 +1,8 @@
-import { Button } from "@/shared/ui/button";
 import { nextHourLocal } from "@/shared/lib/local-time";
 import type { Place } from "@/shared/api/types";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
-type DemoPreset = {
+export type DemoPreset = {
   id: string;
   label: string;
   origin: Place;
@@ -17,7 +16,7 @@ type DemoPreset = {
 const CHICAGO: Place = { label: "Chicago, IL", lat: 41.8781, lon: -87.6298 };
 
 /** Demo presets: Chicago-area Trips; coordinates match the recorded routing fixtures. */
-const DEMO_PRESETS: readonly DemoPreset[] = [
+export const DEMO_PRESETS = [
   {
     id: "woodridge-denver",
     label: "Woodridge, IL → Denver, CO",
@@ -50,39 +49,16 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
     timeZone: "America/Chicago",
     loadLb: 20_000,
   },
-];
+] as const satisfies readonly DemoPreset[];
 
-function formatLoad(lb: number): string {
-  return `${lb.toLocaleString("en-US")} lb`;
-}
-
-export function Presets() {
+/** Sets the Trip to a preset, departing at the origin's next full hour. */
+export function useApplyPreset(): (preset: DemoPreset) => void {
   const setTrip = useTripStore((s) => s.setTrip);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">Demo presets</span>
-      <div className="flex flex-wrap gap-2">
-        {DEMO_PRESETS.map((preset) => (
-          <Button
-            key={preset.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setTrip({
-                origin: preset.origin,
-                destination: preset.destination,
-                departureLocal: nextHourLocal(preset.timeZone),
-                loadLb: preset.loadLb,
-              })
-            }
-          >
-            {preset.label}
-            <span className="text-muted-foreground">· {formatLoad(preset.loadLb)}</span>
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
+  return (preset) =>
+    setTrip({
+      origin: preset.origin,
+      destination: preset.destination,
+      departureLocal: nextHourLocal(preset.timeZone),
+      loadLb: preset.loadLb,
+    });
 }

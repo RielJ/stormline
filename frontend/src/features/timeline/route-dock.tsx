@@ -11,14 +11,14 @@ import {
   dayClock,
   departureMs,
   formatHours,
-  formatMiles,
   shortClock,
 } from "@/features/playback/playback-format";
 import { MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
 import { hideRouteCard, showRouteCardAboveDock } from "@/features/routes/hovered-route";
-import { formatLevelMiles, routeLabel } from "@/features/routes/route-format";
+import { routeLabel } from "@/features/routes/route-format";
+import { useUnits } from "@/shared/units/units-store";
 import { RouteLetter } from "@/features/routes/route-letter";
 import { StressScenarioBadge } from "@/features/stress-scenario/stress-scenario-badge";
 import { LANE_HOURS, pct } from "@/features/timeline/lane-pieces";
@@ -213,6 +213,7 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
   );
   const setSelected = useTripStore((s) => s.setSelectedRouteId);
   const setHovered = useTripStore((s) => s.setHoveredRouteId);
+  const units = useUnits();
   const recId = plan.recommendation.route_id;
   // The lane the others dim behind: the driven Route, else a non-recommended selection.
   const focus = sessionRouteId ?? (viewed.id !== recId ? viewed.id : null);
@@ -327,7 +328,7 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
                 <span className="grid min-w-0 leading-tight">
                   <b className="truncate text-sm font-semibold">{routeLabel(index)}</b>
                   <small className="text-[11.5px] text-muted-foreground tabular-nums max-[1240px]:hidden">
-                    {formatHours(route.total_time_s / 3600)} · {formatMiles(route.distance_mi)} mi
+                    {formatHours(route.total_time_s / 3600)} · {units.distance(route.distance_mi)}
                   </small>
                 </span>
               )}
@@ -459,11 +460,12 @@ type LaneTrackProps = {
 function LaneTrack({ lane, plan, departMs, compact, dim }: LaneTrackProps) {
   const { route, totalH, pieces, rests } = lane;
   const tz = plan.timezone;
+  const units = useUnits();
   const index = plan.routes.indexOf(route);
   const summary = `${routeLabel(index)}: ${KEY_LEVELS.filter(
     (l) => route.summary.level_miles[l] > 0,
   )
-    .map((l) => `${RISK_STYLES[l].label} ${formatLevelMiles(route.summary.level_miles[l])}`)
+    .map((l) => `${RISK_STYLES[l].label} ${units.levelDistance(route.summary.level_miles[l])}`)
     .join(", ")}; ${route.rest_stops.length} rest stops; arrives ${dayClock(departMs, totalH, tz)}`;
   const barTop = compact ? 6 : 10;
   const barH = compact ? 10 : 12;
@@ -499,7 +501,7 @@ function LaneTrack({ lane, plan, departMs, compact, dim }: LaneTrackProps) {
           s.kind === "break" ? (
             <span
               key={s.startH}
-              title={`30 min break, ${shortClock(departMs, s.startH, tz)} to ${shortClock(departMs, s.endH, tz)}, mile ${formatMiles(s.mile)}`}
+              title={`30 min break, ${shortClock(departMs, s.startH, tz)} to ${shortClock(departMs, s.endH, tz)}, ${units.milepost(s.mile)}`}
               className="absolute grid -translate-x-1/2 justify-items-center gap-px"
               style={{ left: `${pct((s.startH + s.endH) / 2)}%`, top: compact ? 2 : 6 }}
             >
@@ -520,7 +522,7 @@ function LaneTrack({ lane, plan, departMs, compact, dim }: LaneTrackProps) {
           ) : (
             <span
               key={s.startH}
-              title={`10 h off-duty, ${shortClock(departMs, s.startH, tz)} to ${shortClock(departMs, s.endH, tz)}, mile ${formatMiles(s.mile)}`}
+              title={`10 h off-duty, ${shortClock(departMs, s.startH, tz)} to ${shortClock(departMs, s.endH, tz)}, ${units.milepost(s.mile)}`}
               className="absolute inset-y-0"
               style={{
                 left: `${pct(s.startH)}%`,

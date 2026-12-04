@@ -10,17 +10,17 @@ Work in progress.
 
 ## Development
 
-Requirements: Node 24 with pnpm 12 (`corepack enable`), and [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 itself).
+Requirements: Node 24 with pnpm 12 (`corepack enable`), [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 itself), and [just](https://github.com/casey/just). Run `just` to list every command. Each recipe calls a root `package.json` script, so `pnpm <script>` works too.
 
 ```sh
-pnpm install            # frontend and root tooling (one root pnpm-lock.yaml)
-uv sync --project backend
-pnpm dev                # Django API on :8000 and Vite on :5173
+just setup      # pnpm install (one root pnpm-lock.yaml) and uv sync for the backend
+just dev        # Django API on :8000 and Vite on :5173, fixture providers
+just dev-live   # the same, with the live Open-Meteo forecast
 ```
 
 Open <http://localhost:5173> and click the **Woodridge, IL → Denver, CO** Demo preset. Vite proxies `/api` to Django, so no CORS setup is needed.
 
-By default every provider runs in **fixture** mode, replaying recorded TomTom and geocoding responses from `backend/*/tests/fixtures/`, so no API key is needed. In fixture mode only recorded Trips have a route. To call the real services, set these in the shell that runs `pnpm dev`:
+By default every provider runs in **fixture** mode, replaying recorded TomTom and geocoding responses from `backend/*/tests/fixtures/`, so no API key is needed. In fixture mode only recorded Trips have a route. To call the real services, set these in the shell that runs `just dev`:
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -35,12 +35,15 @@ By default every provider runs in **fixture** mode, replaying recorded TomTom an
 Checks:
 
 ```sh
-pnpm test:api      # pytest
-pnpm typecheck     # tsc + mypy
-pnpm lint          # oxlint + oxfmt check + ruff (import rules: @/ alias, absolute Python imports)
-pnpm --filter frontend format   # format the frontend with oxfmt
-pnpm gen:types     # regenerate frontend/src/shared/api/schema.d.ts from the OpenAPI schema
-pnpm types:check   # fail if the committed types are stale
+just check         # everything below except E2E
+just test          # frontend unit tests and pytest
+just test-api -k heatmap   # pytest; extra arguments go to pytest
+just e2e           # Playwright E2E flows; extra arguments go to Playwright
+just typecheck     # tsc + mypy
+just lint          # oxlint + oxfmt check + ruff (import rules: @/ alias, absolute Python imports)
+just fmt           # format and apply safe lint fixes (oxfmt, oxlint, ruff)
+just gen-types     # regenerate frontend/src/shared/api/schema.d.ts from the OpenAPI schema
+just types-check   # fail if the committed types are stale
 ```
 
 The code layout and import rules are in [AGENTS.md](AGENTS.md). The wave 1 module seams are in [docs/seams/wave-1.md](docs/seams/wave-1.md).

@@ -5,11 +5,11 @@ import { Marker } from "react-map-gl/maplibre";
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
 import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
 import { cn } from "@/shared/lib/utils";
+import { useUnits } from "@/shared/units/units-store";
 import {
   dayClock,
   departureMs,
   formatHours,
-  formatMiles,
   LOAD_RULE_SHORT,
   shortClock,
   truckWeather,
@@ -35,6 +35,7 @@ function Swatch({ color, className }: { color: string; className?: string }) {
 }
 
 function NextLine({ route, hour, truck }: { route: PlanRoute; hour: number; truck: TruckState }) {
+  const units = useUnits();
   const next = nextEvent(routeEvents(route), hour, truck.mile);
   if (!next || next.kind === "depart") return null;
   let body: ReactNode;
@@ -47,7 +48,7 @@ function NextLine({ route, hour, truck }: { route: PlanRoute; hour: number; truc
           <Swatch color={riskCssColor(next.to)} className="size-2 rounded-[2px]" />
           {RISK_STYLES[next.to].label}
         </b>
-        in {formatMiles(Math.max(0, next.mile - truck.mile))} mi
+        in {units.distance(Math.max(0, next.mile - truck.mile))}
       </>
     );
   } else if (next.kind === "arrive") {
@@ -71,14 +72,15 @@ function NextLine({ route, hour, truck }: { route: PlanRoute; hour: number; truc
 
 function BubbleBody({ plan, route, hour }: { plan: PlanResponse; route: PlanRoute; hour: number }) {
   const destination = useTripStore((s) => s.destination?.label.split(",")[0]);
+  const units = useUnits();
   const truck = truckAt(route, hour);
   const depart = departureMs(route);
   const cp = checkpointAtMile(route, truck.mile);
   const level = RISK_STYLES[cp.risk_level];
-  const weather = truckWeather(cp);
+  const weather = truckWeather(cp, units);
   const head = (
     <div className="text-[11px] text-muted-foreground tabular-nums">
-      {dayClock(depart, hour, plan.timezone)} · mile {formatMiles(truck.mile)}
+      {dayClock(depart, hour, plan.timezone)} · {units.milepost(truck.mile)}
     </div>
   );
   const big = "my-0.5 flex items-center gap-1.5 font-heading text-base leading-tight font-bold";
@@ -114,8 +116,8 @@ function BubbleBody({ plan, route, hour }: { plan: PlanResponse; route: PlanRout
   const parts = weather
     ? [
         `Wind ${weather.wind}`,
-        weather.snow ? `Snow ${weather.snow} in/h` : null,
-        weather.rain ? `Rain ${weather.rain} in/h` : null,
+        weather.snow ? `Snow ${weather.snow}` : null,
+        weather.rain ? `Rain ${weather.rain}` : null,
       ].filter(Boolean)
     : [];
   return (
@@ -174,6 +176,7 @@ type TagProps = {
 
 /** A live tag beside a truck: its Risk level and wind, or what it is parked for, and its mile. */
 function LiveTag({ plan, route, index, hour }: TagProps) {
+  const units = useUnits();
   const truck = truckAt(route, hour);
   const depart = departureMs(route);
   const side = TAG_SIDES[index % TAG_SIDES.length] ?? TAG_SIDES[0];
@@ -199,7 +202,7 @@ function LiveTag({ plan, route, index, hour }: TagProps) {
     );
   } else {
     const cp = checkpointAtMile(route, truck.mile);
-    const weather = truckWeather(cp);
+    const weather = truckWeather(cp, units);
     body = (
       <>
         <Swatch color={riskCssColor(cp.risk_level)} className="size-[9px] rounded-[2px]" />
@@ -236,7 +239,7 @@ function LiveTag({ plan, route, index, hour }: TagProps) {
         </span>
         {body}
         <small className="text-[11px] text-muted-foreground/70 tabular-nums">
-          {formatMiles(truck.mile)} mi
+          {units.distance(truck.mile)}
         </small>
       </div>
     </Marker>

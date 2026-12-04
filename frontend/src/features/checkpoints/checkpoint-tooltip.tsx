@@ -1,4 +1,5 @@
 import type { Checkpoint } from "@/shared/api/types";
+import { useUnits } from "@/shared/units/units-store";
 import { formatEta } from "@/features/checkpoints/format-eta";
 import { useHoveredCheckpoint } from "@/features/checkpoints/hovered-checkpoint";
 import { RiskDetails } from "@/features/risk/risk-details";
@@ -41,12 +42,13 @@ export function CheckpointTooltipBody({
 }: CheckpointTooltipBodyProps) {
   const style = riskStyle(checkpoint);
   const Icon = style.icon;
+  const units = useUnits();
 
   return (
     <div className="flex flex-col gap-2 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">
-          Route {routeId} · mile {Math.round(checkpoint.distance_mi).toLocaleString()}
+          Route {routeId} · {units.milepost(checkpoint.distance_mi)}
         </span>
         <span className="flex items-center gap-1 text-muted-foreground">
           <Icon aria-hidden className="size-4" />
@@ -57,7 +59,7 @@ export function CheckpointTooltipBody({
         <dt className="text-muted-foreground">ETA</dt>
         <dd>{formatEta({ etaUtc: checkpoint.eta_utc, timeZone })}</dd>
         <dt className="text-muted-foreground">Covers</dt>
-        <dd>{checkpoint.owned_mi.toFixed(1)} mi</dd>
+        <dd>{units.levelDistance(checkpoint.owned_mi)}</dd>
       </dl>
       <RiskDetails checkpoint={checkpoint} />
     </div>

@@ -1,6 +1,7 @@
 import type { Checkpoint, RiskLevel } from "@/shared/api/types";
 import { cn } from "@/shared/lib/utils";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
+import { useUnits, type Units } from "@/shared/units/units-store";
 
 type Condition = NonNullable<Checkpoint["deciding_condition"]>;
 type LoadRuleId = NonNullable<Checkpoint["load_rule"]>;
@@ -11,21 +12,20 @@ const CONDITION_LABELS = {
   snow: "Snow",
 } as const satisfies Record<Condition, string>;
 
-const LOAD_RULE_TEXT = {
-  wind_35_over_40000_lb: "Wind 35–45 mph with a load over 40,000 lb raises Wind to Severe.",
-  wind_45_over_30000_lb: "Wind 45–55 mph with a load over 30,000 lb raises Wind to No Travel.",
-} as const satisfies Record<LoadRuleId, string>;
+/** Each Load rule's bands, from `risk/rules.py`: the Wind range and the load it must exceed. */
+const LOAD_RULES = {
+  wind_35_over_40000_lb: { fromMph: 35, toMph: 45, overLb: 40_000, raisesTo: "Severe" },
+  wind_45_over_30000_lb: { fromMph: 45, toMph: 55, overLb: 30_000, raisesTo: "No Travel" },
+} as const satisfies Record<
+  LoadRuleId,
+  { fromMph: number; toMph: number; overLb: number; raisesTo: string }
+>;
 
-const mph = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
-// Enough digits that an edge value such as 0.0999 never reads as the next band's 0.10.
-const rainIn = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-});
-const snowIn = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 2,
-});
+/** "Wind 35–45 mph with a load over 40,000 lb raises Wind to Severe." in the user's units. */
+function loadRuleText(id: LoadRuleId, units: Units): string {
+  const rule = LOAD_RULES[id];
+  return `Wind ${units.speedNumber(rule.fromMph)}–${units.speedNumber(rule.toMph)} ${units.speedUnit} with a load over ${units.weight(rule.overLb)} raises Wind to ${rule.raisesTo}.`;
+}
 
 function LevelText({ level }: { level: RiskLevel }) {
   const { icon: Icon, label } = RISK_STYLES[level];
@@ -46,6 +46,7 @@ type Row = { condition: Condition; value: string; level: RiskLevel };
 export function RiskDetails({ checkpoint }: { checkpoint: Checkpoint }) {
   const { levels, wind_mph, rain_in, snow_in, gust_mph, deciding_condition, load_rule } =
     checkpoint;
+  const units = useUnits();
 
   if (!levels || wind_mph === null || rain_in === null || snow_in === null) {
     return (
@@ -56,9 +57,9 @@ export function RiskDetails({ checkpoint }: { checkpoint: Checkpoint }) {
   }
 
   const rows: Row[] = [
-    { condition: "wind", value: `${mph.format(wind_mph)} mph`, level: levels.wind },
-    { condition: "rain", value: `${rainIn.format(rain_in)} in/hr`, level: levels.rain },
-    { condition: "snow", value: `${snowIn.format(snow_in)} in/hr`, level: levels.snow },
+    { condition: "wind", value: units.speed(wind_mph, 1), level: levels.wind },
+    { condition: "rain", value: units.precipRate(rain_in, "rain", true), level: levels.rain },
+    { condition: "snow", value: units.precipRate(snow_in, "snow", true), level: levels.snow },
   ];
 
   return (
@@ -90,7 +91,7 @@ export function RiskDetails({ checkpoint }: { checkpoint: Checkpoint }) {
               Gust
             </th>
             <td className="py-0.5 pr-2 tabular-nums">
-              {gust_mph === null ? "—" : `${mph.format(gust_mph)} mph`}
+              {gust_mph === null ? "—" : units.speed(gust_mph, 1)}
             </td>
             <td className="py-0.5 text-muted-foreground">info only</td>
           </tr>
@@ -105,7 +106,7 @@ export function RiskDetails({ checkpoint }: { checkpoint: Checkpoint }) {
       {load_rule ? (
         <p className="text-xs">
           <span className="text-muted-foreground">Load rule: </span>
-          {LOAD_RULE_TEXT[load_rule]}
+          {loadRuleText(load_rule, units)}
         </p>
       ) : null}
     </div>

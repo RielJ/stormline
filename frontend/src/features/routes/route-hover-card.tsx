@@ -8,7 +8,6 @@ import { useHoveredCheckpoint } from "@/features/checkpoints/hovered-checkpoint"
 import {
   dayClock,
   departureMs,
-  formatMiles,
   LOAD_RULE_SHORT,
   shortClock,
 } from "@/features/playback/playback-format";
@@ -21,7 +20,8 @@ import { KeyNodeDot, KeyNodePins } from "@/features/routes/key-node-pins";
 import { keyNodes, type KeyNode } from "@/features/routes/key-nodes";
 import { placeAboveDock, placeNear } from "@/features/routes/route-card-placement";
 import { leaveRouteOnMap } from "@/features/routes/route-layer";
-import { formatDistanceMi, formatDuration, routeLabel } from "@/features/routes/route-format";
+import { formatDuration, routeLabel } from "@/features/routes/route-format";
+import { useUnits, type Units } from "@/shared/units/units-store";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
 /** The card lists at most this many key nodes: the first 9 and the arrival. */
@@ -65,15 +65,15 @@ function Level({ level }: { level: RiskLevel }) {
   );
 }
 
-/** The Deciding condition's value at a Checkpoint: "Wind 41 mph", "Snow 1.2 in/h". */
-function weatherText(cp: Checkpoint): string | null {
+/** The Deciding condition's value at a Checkpoint: "Wind 41 mph", "Snow 1.2 in/hr". */
+function weatherText(cp: Checkpoint, units: Units): string | null {
   switch (cp.deciding_condition) {
     case "wind":
-      return cp.wind_mph === null ? null : `Wind ${cp.wind_mph.toFixed(0)} mph`;
+      return cp.wind_mph === null ? null : `Wind ${units.speed(cp.wind_mph)}`;
     case "snow":
-      return cp.snow_in === null ? null : `Snow ${cp.snow_in.toFixed(1)} in/h`;
+      return cp.snow_in === null ? null : `Snow ${units.precipRate(cp.snow_in, "snow")}`;
     case "rain":
-      return cp.rain_in === null ? null : `Rain ${cp.rain_in.toFixed(2)} in/h`;
+      return cp.rain_in === null ? null : `Rain ${units.precipRate(cp.rain_in, "rain")}`;
     default:
       return null;
   }
@@ -116,7 +116,9 @@ function rowText(
     clock,
     origin,
     destination,
+    units,
   }: {
+    units: Units;
     at: (h: number) => string;
     clock: (h: number) => string;
     origin: string | undefined;
@@ -124,7 +126,7 @@ function rowText(
   },
 ): RowText {
   const icon = "size-3.5 shrink-0 text-muted-foreground";
-  const mile = `mile ${formatMiles(node.mile)}`;
+  const mile = units.milepost(node.mile);
   switch (node.kind) {
     case "depart":
       return {
@@ -152,7 +154,7 @@ function rowText(
       };
     case "level_change": {
       const up = SCORE[node.to] > SCORE[node.from];
-      const weather = weatherText(node.checkpoint);
+      const weather = weatherText(node.checkpoint, units);
       const rule = node.checkpoint.load_rule;
       return {
         title: (
@@ -216,7 +218,9 @@ const CardBody = memo(function CardBody({ plan, route, index }: CardBodyProps) {
   const label = routeLabel(index);
   const depart = departureMs(route);
   const timeZone = plan.timezone;
+  const units = useUnits();
   const text = {
+    units,
     at: (h: number) => dayClock(depart, h, timeZone),
     clock: (h: number) => shortClock(depart, h, timeZone),
     origin,
@@ -236,7 +240,7 @@ const CardBody = memo(function CardBody({ plan, route, index }: CardBodyProps) {
           <b className="truncate font-heading text-[15px] font-bold">{label}</b>
           <small className="text-muted-foreground tabular-nums">
             {recommended ? "Recommended" : `Rank ${index + 1} of ${plan.routes.length}`} ·{" "}
-            {formatDistanceMi(route.distance_mi)} · {formatDuration(route.total_time_s)}
+            {units.distance(route.distance_mi)} · {formatDuration(route.total_time_s)}
           </small>
         </div>
       </div>
@@ -303,7 +307,10 @@ function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
             card,
             dockHeight,
           });
-    el.style.transform = `translate(${x}px, ${y}px)`;
+    // The fade-in keyframe animates `transform`, so the position uses `translate`. The card also has
+    // `transition-none`: `duration-*` alone transitions every property, so the first position slid
+    // in from the map's corner.
+    el.style.translate = `${x}px ${y}px`;
   });
 
   return (
@@ -311,7 +318,7 @@ function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
       ref={ref}
       aria-label={`${label} summary`}
       data-testid="route-hover-card"
-      className="pointer-events-none absolute top-0 left-0 z-10 w-80 animate-in overflow-auto rounded-xl border bg-card p-3 text-[12.5px] text-card-foreground shadow-lg duration-[140ms] fade-in-0 motion-reduce:animate-none"
+      className="pointer-events-none absolute top-0 left-0 z-10 w-80 animate-in overflow-auto rounded-xl border bg-card p-3 text-[12.5px] text-card-foreground shadow-lg transition-none duration-[120ms] ease-out fade-in-0"
       style={{ maxHeight: `calc(100% - ${dockHeight}px - 40px)` }}
     >
       {children}
@@ -367,12 +374,7 @@ export function RouteHoverCard({ plan, dockHeight = 0 }: RouteHoverCardProps) {
   return (
     <>
       {idle ? <KeyNodePins route={route} /> : null}
-      <PlacedCard
-        key={route.id}
-        anchor={hovered.anchor}
-        dockHeight={dockHeight}
-        label={routeLabel(index)}
-      >
+      <PlacedCard anchor={hovered.anchor} dockHeight={dockHeight} label={routeLabel(index)}>
         <CardBody plan={plan} route={route} index={index} />
       </PlacedCard>
     </>

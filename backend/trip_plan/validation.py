@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from core.errors import ApiError
+from rest_stops.hos import BREAK_AFTER_S, OFF_DUTY_AFTER_S
 from trip_plan.schemas import Place, PlanRequest
 from trip_plan.timezone import local_to_utc, timezone_at
 
@@ -86,6 +87,8 @@ def validate_trip(req: PlanRequest, now: datetime) -> None:
             400, "invalid_trip", "Load weight must be between 0 and 45,000 lb.", "load_lb"
         )
 
+    _check_hours_driven(req)
+
     tz_name = timezone_at(req.origin.lat, req.origin.lon)
     depart_utc = local_to_utc(req.departure_local, tz_name)
     latest = now + timedelta(days=MAX_DAYS_AHEAD)
@@ -104,4 +107,29 @@ def validate_trip(req: PlanRequest, now: datetime) -> None:
             "Departure time is more than 7 days ahead. Pick a time no later than "
             f"{_format_local(latest, tz_name)} (the origin's local time).",
             "departure_local",
+        )
+
+
+def _check_hours_driven(req: PlanRequest) -> None:
+    """Hours already driven fit one shift (ADR-0007): 0-11 h, 0-8 h since the Break."""
+    if not 0 <= req.hos_driven_h <= OFF_DUTY_AFTER_S / 3600:
+        raise ApiError(
+            400,
+            "invalid_trip",
+            "Hours driven this shift must be between 0 and 11 h.",
+            "hos_driven_h",
+        )
+    if not 0 <= req.hos_since_break_h <= BREAK_AFTER_S / 3600:
+        raise ApiError(
+            400,
+            "invalid_trip",
+            "Hours since the last Break must be between 0 and 8 h.",
+            "hos_since_break_h",
+        )
+    if req.hos_since_break_h > req.hos_driven_h:
+        raise ApiError(
+            400,
+            "invalid_trip",
+            "Hours since the last Break cannot be more than the hours driven this shift.",
+            "hos_since_break_h",
         )

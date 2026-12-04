@@ -7,6 +7,7 @@ import pytest
 
 from checkpoints.drive_time import drive_time_at
 from rest_stops.hos import plan_rest_stops, rest_offset_before
+from rest_stops.schemas import RestStop
 from routing.schemas import ProfilePoint, Route
 from trip_plan.eta import eta_at
 
@@ -76,3 +77,43 @@ def test_route_without_profile_uses_its_totals():
 
     # 1,300 mi over 23 h: the Break at 8 h sits 8/23 of the way.
     assert stops[0].distance_mi == pytest.approx(1300.0 * 8 / 23)
+
+
+# ------------------------------------------------------------ hours already driven
+
+
+def kinds_and_hours(stops: list[RestStop]) -> list[tuple[str, float]]:
+    return [(s.kind, round(drive_time_at(ROUTE.profile, s.distance_mi) / HOUR, 3)) for s in stops]
+
+
+def test_hours_already_driven_bring_the_first_shift_forward():
+    # 5 h into the shift, 3 h since the last Break: Break after 5 more hours, Off-duty after 6.
+    stops = plan_rest_stops(ROUTE, DEPART_UTC, hos=True, driven_h=5, since_break_h=3)
+
+    assert kinds_and_hours(stops) == [
+        ("break", 5.0),
+        ("off_duty", 6.0),
+        ("break", 14.0),
+        ("off_duty", 17.0),
+    ]
+
+
+def test_a_break_due_after_the_off_duty_period_is_skipped():
+    # 10 h into the shift and 2 h since a Break: the Off-duty period after 1 h comes first.
+    stops = plan_rest_stops(ROUTE, DEPART_UTC, hos=True, driven_h=10, since_break_h=2)
+
+    assert kinds_and_hours(stops)[:3] == [("off_duty", 1.0), ("break", 9.0), ("off_duty", 12.0)]
+
+
+def test_a_spent_shift_starts_with_the_off_duty_period_at_the_origin():
+    stops = plan_rest_stops(ROUTE, DEPART_UTC, hos=True, driven_h=11, since_break_h=3)
+
+    assert stops[0].kind == "off_duty"
+    assert stops[0].distance_mi == 0.0
+    assert stops[0].start_utc == DEPART_UTC
+
+
+def test_zero_hours_driven_is_the_rested_schedule():
+    rested = plan_rest_stops(ROUTE, DEPART_UTC, hos=True)
+
+    assert plan_rest_stops(ROUTE, DEPART_UTC, hos=True, driven_h=0, since_break_h=0) == rested

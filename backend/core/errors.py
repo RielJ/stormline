@@ -11,6 +11,7 @@ ErrorCode = Literal[
     "routing_failed",
     "provider_failed",
     "rate_limited",
+    "no_place",
 ]
 
 

@@ -3,6 +3,7 @@
 One GET per call:
 
     {PHOTON_BASE_URL}/api?q=...&limit=...&lang=en&bbox=...
+    {PHOTON_BASE_URL}/reverse?lat=...&lon=...&layer=street&radius=5&osm_tag=!highway:track...
 
 Photon cannot filter by country, so the request is limited to a box around the US and
 Canada and `parse_photon` drops every feature whose `countrycode` is not US or CA. Errors,
@@ -15,7 +16,7 @@ from typing import Any
 import httpx
 
 from core.http import ProviderHttp
-from geocoding.providers.base import GeocodeError
+from geocoding.providers.base import REVERSE_RADIUS_KM, GeocodeError
 from geocoding.schemas import Country, Suggestion
 
 HTTP_PROVIDER = "photon"
@@ -31,6 +32,11 @@ MAX_LIMIT = 15
 # photon.komoot.io answers 403 to httpx's default User-Agent; its usage policy asks for
 # an identifying one.
 USER_AGENT = "weather-truck-routing/1.0"
+
+# Streets a truck cannot start on, left out of reverse lookups.
+NOT_DRIVABLE = (
+    "track", "path", "footway", "cycleway", "bridleway", "steps", "service", "pedestrian",
+)  # fmt: skip
 
 # Photon returns full state and province names; labels use the postal abbreviation.
 REGION_ABBREVIATIONS: Mapping[str, str] = {
@@ -109,6 +115,49 @@ def parse_photon(body: Any) -> list[Suggestion]:
     return out
 
 
+def _region(props: Mapping[str, Any]) -> str | None:
+    state = props.get("state")
+    return REGION_ABBREVIATIONS.get(str(state), str(state)) if state else None
+
+
+def _reverse_label(props: Mapping[str, Any]) -> str | None:
+    """ "Salina, KS" in a town; "County Road I, Seward County, KS" out of one."""
+    region = _region(props)
+    town = props.get("city") or props.get("locality") or props.get("district")
+    if town:
+        return ", ".join(str(p) for p in (town, region) if p)
+    county = props.get("county")
+    if county and not str(county).endswith("County"):
+        county = f"{county} County"
+    parts = [str(p) for p in (props.get("name"), county, region) if p]
+    return ", ".join(parts) if parts else None
+
+
+def parse_photon_reverse(body: Any) -> Suggestion | None:
+    """Photon `/reverse` GeoJSON → the first street in the US or Canada, or None.
+
+    Raises GeocodeError when the body is not a FeatureCollection.
+    """
+    if not isinstance(body, Mapping) or not isinstance(body.get("features"), list):
+        raise GeocodeError("Photon returned a response the app could not read.")
+    for feature in body["features"]:
+        if not isinstance(feature, Mapping):
+            continue
+        props = feature.get("properties") or {}
+        country = _country(props.get("countrycode"))
+        if country is None:
+            continue
+        try:
+            lon, lat = feature["geometry"]["coordinates"][:2]
+            lat, lon = float(lat), float(lon)
+        except (KeyError, TypeError, ValueError):
+            continue
+        label = _reverse_label(props)
+        if label:
+            return Suggestion(label=label, lat=lat, lon=lon, country=country)
+    return None
+
+
 class PhotonGeocodeProvider:
     name = "photon"
 
@@ -129,9 +178,25 @@ class PhotonGeocodeProvider:
             "lang": "en",
             "bbox": US_CA_BBOX,
         }
+        return parse_photon(await self._get("/api", params))[:limit]
+
+    async def reverse(self, lat: float, lon: float) -> Suggestion | None:
+        params: list[tuple[str, str]] = [
+            ("lat", f"{lat:.5f}"),
+            ("lon", f"{lon:.5f}"),
+            ("layer", "street"),
+            ("radius", str(REVERSE_RADIUS_KM)),
+            ("limit", "1"),
+            ("lang", "en"),
+            *(("osm_tag", f"!highway:{v}") for v in NOT_DRIVABLE),
+        ]
+        return parse_photon_reverse(await self._get("/reverse", params))
+
+    async def _get(self, path: str, params: Any) -> Any:
+        """GET a Photon endpoint and return its JSON; every failure is a GeocodeError."""
         try:
             response = await self.http.get(
-                f"{self.base_url}/api", params=params, headers={"User-Agent": USER_AGENT}
+                f"{self.base_url}{path}", params=params, headers={"User-Agent": USER_AGENT}
             )
         except httpx.TimeoutException as exc:
             raise GeocodeError("Photon did not answer in time.") from exc
@@ -142,7 +207,6 @@ class PhotonGeocodeProvider:
         if response.status_code != httpx.codes.OK:
             raise GeocodeError(f"Photon answered HTTP {response.status_code}.")
         try:
-            body = response.json()
+            return response.json()
         except ValueError as exc:
             raise GeocodeError("Photon returned a response the app could not read.") from exc
-        return parse_photon(body)[:limit]

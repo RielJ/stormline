@@ -1,10 +1,7 @@
 import type { RiskLevel, RouteSummary as RouteSummaryData } from "@/shared/api/types";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
-import {
-  formatAvgRisk,
-  formatLevelMiles,
-  formatMilesWithoutForecast,
-} from "@/features/routes/route-format";
+import { formatAvgRisk } from "@/features/routes/route-format";
+import { useUnits } from "@/shared/units/units-store";
 
 const UnknownIcon = RISK_STYLES.unknown.icon;
 
@@ -46,6 +43,7 @@ function LevelBar({ summary }: { summary: RouteSummaryData }) {
  */
 export function RouteSummary({ summary }: { summary: RouteSummaryData }) {
   const unknownMi = summary.level_miles.unknown;
+  const units = useUnits();
   return (
     <div className="flex flex-col gap-2">
       <LevelBar summary={summary} />
@@ -63,7 +61,7 @@ export function RouteSummary({ summary }: { summary: RouteSummaryData }) {
                 <Icon aria-hidden className="size-3.5" style={{ color: riskCssColor(level) }} />
                 {label}
               </span>
-              <span className="tabular-nums">{formatLevelMiles(mi)}</span>
+              <span className="tabular-nums">{units.levelDistance(mi)}</span>
             </li>
           );
         })}
@@ -80,7 +78,7 @@ export function RouteSummary({ summary }: { summary: RouteSummaryData }) {
             className="size-3.5"
             style={{ color: riskCssColor("unknown") }}
           />
-          {formatMilesWithoutForecast(unknownMi)}
+          {units.withoutForecast(unknownMi)}
         </p>
       ) : null}
       {summary.eligible ? null : (

@@ -3,6 +3,7 @@
 One GET per call:
 
     https://api.tomtom.com/search/2/search/{query}.json?countrySet=US,CA&typeahead=true&...
+    https://api.tomtom.com/search/2/reverseGeocode/{lat},{lon}.json?radius=5000&...
 
 `countrySet` limits results to the US and Canada; `parse_tomtom_search` checks it again.
 The API key is only sent as the `key` query parameter. `core.http` logs the path without
@@ -16,10 +17,11 @@ from urllib.parse import quote
 import httpx
 
 from core.http import ProviderHttp
-from geocoding.providers.base import GeocodeError
+from geocoding.providers.base import REVERSE_RADIUS_KM, GeocodeError
 from geocoding.schemas import Country, Suggestion
 
 BASE_URL = "https://api.tomtom.com/search/2/search"
+REVERSE_URL = "https://api.tomtom.com/search/2/reverseGeocode"
 HTTP_PROVIDER = "tomtom_search"
 TIMEOUT_S = 5.0
 
@@ -69,6 +71,39 @@ def parse_tomtom_search(body: Any) -> list[Suggestion]:
     return out
 
 
+def parse_tomtom_reverse(body: Any) -> Suggestion | None:
+    """TomTom Reverse Geocode → the first street address in the US or Canada, or None.
+
+    A result with no `streetName` is a bare geography (a county, a state): no road is near,
+    so it is None. Raises GeocodeError when the body has no `addresses` list.
+    """
+    if not isinstance(body, Mapping) or not isinstance(body.get("addresses"), list):
+        raise GeocodeError("TomTom Search returned a response the app could not read.")
+    for result in body["addresses"]:
+        if not isinstance(result, Mapping):
+            continue
+        address = result.get("address") or {}
+        country = _country(address.get("countryCode"))
+        street = address.get("streetName")
+        if country is None or not street:
+            continue
+        try:
+            lat_s, lon_s = str(result["position"]).split(",")
+            lat, lon = float(lat_s), float(lon_s)
+        except (KeyError, ValueError):
+            continue
+        region = address.get("countrySubdivisionCode") or address.get("countrySubdivision")
+        town = address.get("municipality")
+        if town:
+            parts = [town, region]
+        else:
+            county = address.get("countrySecondarySubdivision")
+            parts = [street, f"{county} County" if county else None, region]
+        label = ", ".join(str(p) for p in parts if p)
+        return Suggestion(label=label, lat=lat, lon=lon, country=country)
+    return None
+
+
 class TomTomSearchProvider:
     name = "tomtom_search"
 
@@ -78,10 +113,12 @@ class TomTomSearchProvider:
         transport: httpx.AsyncBaseTransport | None = None,
         *,
         base_url: str = BASE_URL,
+        reverse_url: str = REVERSE_URL,
         timeout_s: float = TIMEOUT_S,
     ) -> None:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
+        self.reverse_url = reverse_url.rstrip("/")
         self.http = ProviderHttp(HTTP_PROVIDER, transport=transport, timeout_s=timeout_s)
 
     async def suggest(self, q: str, limit: int = 5) -> list[Suggestion]:
@@ -95,8 +132,24 @@ class TomTomSearchProvider:
             "language": "en-US",
         }
         url = f"{self.base_url}/{quote(q, safe='')}.json"
+        return parse_tomtom_search(await self._get(url, params))[:limit]
+
+    async def reverse(self, lat: float, lon: float) -> Suggestion | None:
+        if not self.api_key:
+            raise GeocodeError("TomTom Search is not configured (TOMTOM_API_KEY is not set).")
+        params = {
+            "key": self.api_key,
+            "radius": str(REVERSE_RADIUS_KM * 1000),
+            "language": "en-US",
+            "filter": "BackRoads",
+        }
+        url = f"{self.reverse_url}/{lat:.5f},{lon:.5f}.json"
+        return parse_tomtom_reverse(await self._get(url, params))
+
+    async def _get(self, url: str, params: Mapping[str, str]) -> Any:
+        """GET a TomTom Search URL and return its JSON; every failure is a GeocodeError."""
         try:
-            response = await self.http.get(url, params=params)
+            response = await self.http.get(url, params=dict(params))
         except httpx.TimeoutException as exc:
             raise GeocodeError("TomTom Search did not answer in time.") from exc
         except httpx.HTTPError as exc:
@@ -107,7 +160,6 @@ class TomTomSearchProvider:
         if response.status_code != httpx.codes.OK:
             raise GeocodeError(f"TomTom Search answered HTTP {response.status_code}.")
         try:
-            body = response.json()
+            return response.json()
         except ValueError as exc:
             raise GeocodeError("TomTom Search returned a response the app could not read.") from exc
-        return parse_tomtom_search(body)[:limit]

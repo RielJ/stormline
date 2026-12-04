@@ -6,13 +6,14 @@ import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { useCheckpointDrawer } from "@/features/checkpoints/checkpoint-drawer-store";
 import { worstCheckpointIndex } from "@/features/checkpoints/worst-checkpoint";
-import { dayClock, departureMs, formatMiles } from "@/features/playback/playback-format";
+import { dayClock, departureMs } from "@/features/playback/playback-format";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { NoSafeRouteBanner } from "@/features/recommendation/no-safe-route-banner";
 import { RecommendationReason } from "@/features/recommendation/recommendation-reason";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
 import { RouteTotalTime } from "@/features/rest-stops/route-total-time";
-import { formatDistanceMi, formatDuration, routeLabel } from "@/features/routes/route-format";
+import { formatDuration, routeLabel } from "@/features/routes/route-format";
+import { useUnits } from "@/shared/units/units-store";
 import { RouteLetter } from "@/features/routes/route-letter";
 import { RouteSummary } from "@/features/routes/route-summary";
 import { useTripStore, useViewedRoute } from "@/features/trip-form/trip-store";
@@ -65,6 +66,7 @@ function RouteSwitcher({ plan, shownId }: { plan: PlanResponse; shownId: string 
   const setSelected = useTripStore((s) => s.setSelectedRouteId);
   const setHovered = useTripStore((s) => s.setHoveredRouteId);
   const groupRef = useRef<HTMLDivElement>(null);
+  const units = useUnits();
   const recId = plan.recommendation.route_id;
 
   const select = (id: string) => {
@@ -102,7 +104,7 @@ function RouteSwitcher({ plan, shownId }: { plan: PlanResponse; shownId: string 
             key={r.id}
             type="button"
             aria-pressed={pressed}
-            aria-label={`${routeLabel(i)}${r.id === recId ? ", recommended" : ""}, worst ${worstLabel}, ${formatDuration(r.total_time_s)}, ${formatDistanceMi(r.distance_mi)}`}
+            aria-label={`${routeLabel(i)}${r.id === recId ? ", recommended" : ""}, worst ${worstLabel}, ${formatDuration(r.total_time_s)}, ${units.distance(r.distance_mi)}`}
             className="flex h-[34px] items-center justify-center gap-1.5 min-w-0 rounded-[7px] px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-[inset_0_0_0_1px_var(--border)]"
             onClick={() => select(r.id)}
             onMouseEnter={() => setHovered(r.id)}
@@ -131,11 +133,12 @@ function RouteDetail({ plan, route, index }: RouteDetailProps) {
   const worstIndex = worstCheckpointIndex(route.checkpoints);
   const worst = route.checkpoints[worstIndex];
   const openDrawer = useCheckpointDrawer((s) => s.open);
+  const units = useUnits();
 
   return (
     <section
       data-testid="route-detail"
-      aria-label={`${routeLabel(index)}: ${formatDistanceMi(route.distance_mi)}, ${formatDuration(route.drive_time_s)} driving`}
+      aria-label={`${routeLabel(index)}: ${units.distance(route.distance_mi)}, ${formatDuration(route.drive_time_s)} driving`}
       className="mt-3 grid gap-2.5"
     >
       <div className="flex items-baseline justify-between gap-2 text-[13px]">
@@ -148,7 +151,7 @@ function RouteDetail({ plan, route, index }: RouteDetailProps) {
         </span>
       </div>
       <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2">
-        <Stat term="Distance">{formatDistanceMi(route.distance_mi)}</Stat>
+        <Stat term="Distance">{units.distance(route.distance_mi)}</Stat>
         <Stat term="Driving">{formatDuration(route.drive_time_s)}</Stat>
         <Stat term="Arrives">{dayClock(departMs, totalH, plan.timezone)}</Stat>
       </dl>
@@ -162,7 +165,7 @@ function RouteDetail({ plan, route, index }: RouteDetailProps) {
         >
           <WorstLevel level={worst.risk_level} />
           <span className="flex-1 text-muted-foreground tabular-nums">
-            Worst checkpoint · mile {formatMiles(worst.distance_mi)} ·{" "}
+            Worst checkpoint · {units.milepost(worst.distance_mi)} ·{" "}
             {dayClock(departMs, (Date.parse(worst.eta_utc) - departMs) / 3_600_000, plan.timezone)}
           </span>
           <ChevronRight aria-hidden className="size-[15px] text-slate-400" />

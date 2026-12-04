@@ -39,7 +39,7 @@ export function DepartureTime() {
   };
 
   const hint = !origin
-    ? "Pick an origin first."
+    ? "Times are in the origin's local time zone."
     : timeZone
       ? `Local time at the origin: ${zoneAbbreviation({ now, timeZone })} (${timeZone}).`
       : "Finding the origin's time zone…";
@@ -47,24 +47,35 @@ export function DepartureTime() {
   return (
     <div className="flex flex-col gap-2" data-invalid={invalid || undefined}>
       <Label htmlFor={id}>Departure time</Label>
-      <Input
-        id={id}
-        type="datetime-local"
-        value={value}
-        min={range?.earliest}
-        max={range?.latest}
-        disabled={!origin || !timeZone}
-        aria-invalid={invalid || undefined}
-        aria-describedby={`${id}-hint`}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commit();
-          }
-        }}
-      />
+      {range ? (
+        <Input
+          id={id}
+          type="datetime-local"
+          value={value}
+          min={range.earliest}
+          max={range.latest}
+          aria-invalid={invalid || undefined}
+          aria-describedby={`${id}-hint`}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            }
+          }}
+        />
+      ) : (
+        // Until the origin's time zone is known, a text field says why instead of the native
+        // "mm/dd/yyyy, --:-- --" mask.
+        <Input
+          id={id}
+          type="text"
+          disabled
+          placeholder={origin ? "Finding the origin's time zone…" : "Set once you pick an origin"}
+          aria-describedby={`${id}-hint`}
+        />
+      )}
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
         {hint}
       </p>

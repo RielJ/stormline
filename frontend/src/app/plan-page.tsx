@@ -1,13 +1,13 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { usePlanQuery } from "@/shared/api/plan-query";
 import type { PlanResponse } from "@/shared/api/types";
-import { DOCK, dockReachFor } from "@/shared/layout/layout-metrics";
+import { dockReachFor } from "@/shared/layout/layout-metrics";
 import { useIsPhone } from "@/shared/layout/use-is-phone";
 import { MapShell } from "@/shared/map/map-shell";
+import { UnitsSwitch } from "@/shared/units/units-switch";
 import { PhoneSheet } from "@/app/phone-sheet";
 import { WakingServer } from "@/app/waking-server";
 import { CheckpointDrawer, CheckpointRing } from "@/features/checkpoints/checkpoint-drawer";
@@ -20,6 +20,7 @@ import { usePlaybackLayers } from "@/features/playback/playback-layers";
 import { usePlaybackStore, useResetPlaybackOn } from "@/features/playback/playback-store";
 import { StatusPill } from "@/features/playback/status-pill";
 import { usePlaybackSession } from "@/features/playback/use-playback-session";
+import { NoTripYet } from "@/features/recommendation/no-trip-yet";
 import { RecommendationCard } from "@/features/recommendation/recommendation-card";
 import { useRestStopLayers } from "@/features/rest-stops/rest-stop-layer";
 import { RestStopTooltip } from "@/features/rest-stops/rest-stop-tooltip";
@@ -28,9 +29,16 @@ import { routeBounds } from "@/features/routes/route-bounds";
 import { RouteHoverCard } from "@/features/routes/route-hover-card";
 import { useRouteLayers } from "@/features/routes/route-layer";
 import { useStressScenarioShown } from "@/features/stress-scenario/use-stress-scenario-shown";
+import { DockPlaceholder } from "@/features/timeline/dock-placeholder";
 import { RouteDock, type HeatmapState } from "@/features/timeline/route-dock";
+import { AmbientTrucks } from "@/features/ambient-trucks/ambient-trucks";
+import { MapPickMode } from "@/features/map-pick/map-pick-mode";
+import { PlaceLabelCard } from "@/features/map-pick/place-label-card";
+import { useMapPickStore } from "@/features/map-pick/map-pick-store";
+import { PlanErrorCard } from "@/features/trip-form/plan-error-card";
 import { TripCard, TripFormBody, TripSummaryLine } from "@/features/trip-form/trip-card";
 import { usePlanRequest, useTripStore, useViewedRoute } from "@/features/trip-form/trip-store";
+import { useRecordRecentTrip } from "@/features/trip-history/recent-trips-store";
 
 /** Lets a pointer near a thin Route line under Checkpoint dots still pick it (ticket 18). */
 const PICKING_RADIUS_PX = 8;
@@ -47,6 +55,7 @@ export function PlanPage() {
   const request = usePlanRequest();
   const planQuery = usePlanQuery(request);
   const { data: plan, isPlaceholderData } = planQuery;
+  useRecordRecentTrip(request, plan, isPlaceholderData);
   const scenario = useTripStore((s) => s.scenario);
   const stressScenario = useStressScenarioShown({
     scenario,
@@ -56,15 +65,29 @@ export function PlanPage() {
   const phone = useIsPhone();
   // Only phase changes re-render the page; the hour stays inside PlanMap.
   const cinema = usePlaybackStore((s) => (s.phase === "idle" ? undefined : s.mode));
-  const reach = dockReachFor(phone);
+  // The Route timeline dock appears once both places are set (or a plan is shown); before
+  // that the cards and the map credits reach down to the bottom edge.
+  const hasPlaces = useTripStore((s) => s.origin !== null && s.destination !== null);
+  const showDock = hasPlaces || plan !== undefined;
+  const reach = showDock ? dockReachFor(phone) : 0;
+  // "Choose on map": the phone sheet slides away like in a playback (index.css).
+  const picking = useMapPickStore((s) => s.field !== null);
 
   const status = <Planning isFetching={planQuery.isFetching} />;
-  const error = planQuery.error ? <PlanError error={planQuery.error} /> : null;
+  const error = planQuery.error ? (
+    <PlanErrorCard
+      error={planQuery.error}
+      retrying={planQuery.isFetching}
+      onRetry={() => void planQuery.refetch()}
+    />
+  ) : null;
 
   return (
     <main
       className="relative h-dvh w-full overflow-hidden bg-slate-100"
       data-cinema={cinema}
+      data-picking={picking || undefined}
+      data-dock={showDock || undefined}
       style={{ "--dock-reach": `${reach}px` } as CSSProperties}
     >
       <h1 className="sr-only">Weather-Aware Truck Routing</h1>
@@ -75,23 +98,12 @@ export function PlanPage() {
           stressScenario={stressScenario}
           status={status}
           error={error}
+          waiting={request !== null}
+          showDock={showDock}
         />
       </PlanMap>
       <WakingServer />
     </main>
-  );
-}
-
-/**
- * The routing error with the provider's message. It takes the top of the Recommendation
- * card, where it is in view without scrolling the form; the form stays editable.
- */
-function PlanError({ error }: { error: Error }) {
-  return (
-    <Alert variant="destructive" data-testid="plan-error">
-      <AlertTitle>Could not plan this trip</AlertTitle>
-      <AlertDescription>{error.message} Change the Trip to try again.</AlertDescription>
-    </Alert>
   );
 }
 
@@ -112,13 +124,25 @@ type OverlaysProps = {
   status: ReactNode;
   /** The routing error, if the last plan request failed. */
   error: ReactNode;
+  /** The Trip is complete, so a plan is on its way (false: nothing to plan yet). */
+  waiting: boolean;
+  /** Origin and destination are set (or a plan is shown), so the Route timeline has a place. */
+  showDock: boolean;
 };
 
 /**
  * Everything floating over the map. It is created by PlanPage, so the per-frame renders of
  * PlanMap pass it through unchanged.
  */
-function Overlays({ plan, phone, stressScenario, status, error }: OverlaysProps) {
+function Overlays({
+  plan,
+  phone,
+  stressScenario,
+  status,
+  error,
+  waiting,
+  showDock,
+}: OverlaysProps) {
   const cinema = usePlaybackStore((s) => s.phase !== "idle");
   useRestoreFocusAfterPlayback(cinema);
 
@@ -126,7 +150,13 @@ function Overlays({ plan, phone, stressScenario, status, error }: OverlaysProps)
   const reco = (
     <div className="flex flex-col gap-3">
       {error}
-      {plan ? <RecommendationCard plan={plan} /> : error ? null : <RecommendationSkeleton />}
+      {plan ? (
+        <RecommendationCard plan={plan} />
+      ) : error ? null : waiting ? (
+        <RecommendationSkeleton />
+      ) : (
+        <NoTripYet />
+      )}
     </div>
   );
 
@@ -135,10 +165,11 @@ function Overlays({ plan, phone, stressScenario, status, error }: OverlaysProps)
       <CheckpointTooltip />
       <RestStopTooltip />
       {phone ? (
-        <PhoneSheet hidden={cinema}>
+        <PhoneSheet hidden={cinema} dockReach={showDock ? dockReachFor(true) : 0}>
           <div className="flex flex-col">
-            <div className="px-4 pb-3">
+            <div className="flex items-center justify-between gap-3 px-4 pb-3">
               <TripSummaryLine />
+              <UnitsSwitch className="flex-none rounded-xl bg-muted" />
             </div>
             <div className="border-t px-4 py-3.5">{reco}</div>
             <div className="border-t">
@@ -151,7 +182,7 @@ function Overlays({ plan, phone, stressScenario, status, error }: OverlaysProps)
           <div
             data-testid="trip-card"
             inert={cinema}
-            className="cinema-left absolute top-4 left-4 z-20"
+            className="cinema-left pointer-events-none absolute top-4 left-4 z-20"
           >
             <TripCard stressScenario={stressScenario} status={status} />
           </div>
@@ -168,11 +199,17 @@ function Overlays({ plan, phone, stressScenario, status, error }: OverlaysProps)
       )}
       {plan ? (
         <PlanControls plan={plan} phone={phone} stressScenario={stressScenario} />
-      ) : (
-        <DockSkeleton phone={phone} />
-      )}
+      ) : showDock ? (
+        <DockPlaceholder phone={phone} state={dockState(Boolean(error), waiting)} />
+      ) : null}
     </>
   );
+}
+
+/** The empty dock's state: a failure wins over a request in flight (a retry keeps the error). */
+function dockState(failed: boolean, waiting: boolean) {
+  if (failed) return "failed";
+  return waiting ? "loading" : "idle";
 }
 
 /**
@@ -251,25 +288,6 @@ function RecommendationSkeleton() {
   );
 }
 
-function DockSkeleton({ phone }: { phone: boolean }) {
-  return (
-    <section
-      aria-label="Route timeline"
-      aria-busy
-      className="floating-card absolute inset-x-2 z-10 flex flex-col gap-3 p-4 md:inset-x-3"
-      style={
-        phone
-          ? { height: DOCK.phone.height, bottom: DOCK.phone.gap }
-          : { height: DOCK.desktop.height, bottom: DOCK.desktop.gap }
-      }
-    >
-      {[70, 55, 85].map((w) => (
-        <Skeleton key={w} className="h-3" style={{ width: `${w}%` }} />
-      ))}
-    </section>
-  );
-}
-
 type PlanMapProps = {
   plan: PlanResponse | undefined;
   dockHeight: number;
@@ -304,15 +322,22 @@ function PlanMap({ plan, dockHeight, children }: PlanMapProps) {
   );
   const fitTo = useMemo(() => (plan ? routeBounds(plan) : null), [plan]);
   const overlays = useMemo(
-    () =>
-      plan ? (
-        <>
-          <DriveBubble plan={plan} />
-          <DrivePins plan={plan} />
-          <CheckpointRing plan={plan} />
-          <RouteHoverCard plan={plan} dockHeight={dockHeight} />
-        </>
-      ) : null,
+    () => (
+      <>
+        {plan ? (
+          <>
+            <DriveBubble plan={plan} />
+            <DrivePins plan={plan} />
+            <CheckpointRing plan={plan} />
+            <RouteHoverCard plan={plan} dockHeight={dockHeight} />
+          </>
+        ) : (
+          <AmbientTrucks />
+        )}
+        <MapPickMode />
+        <PlaceLabelCard />
+      </>
+    ),
     [plan, dockHeight],
   );
 

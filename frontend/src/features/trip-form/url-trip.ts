@@ -6,6 +6,7 @@ import type { TripInputs } from "@/features/trip-form/trip-store";
  *
  *   ?from=Woodridge%2C+IL&from_at=41.747,-88.0503&to=Denver%2C+CO&to_at=39.7392,-104.9903
  *    &depart=2026-12-03T08:00&load=42000&interval=25&hos=1&scenario=live
+ *    [&driven=5&since_break=3]   (only for a driver part-way into a shift)
  *
  * A URL is complete when it has both places and the Departure time; the other inputs fall
  * back to their defaults. The server validates every value when it plans.
@@ -14,6 +15,17 @@ import type { TripInputs } from "@/features/trip-form/trip-store";
 const INTERVALS: readonly IntervalMi[] = [10, 25, 50];
 const SCENARIOS: readonly Scenario[] = ["live", "stress"];
 const WALL_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** One shift (ADR-0007): an Off-duty period after 11 h of driving, a Break after 8 h. */
+export const MAX_DRIVEN_H = 11;
+export const MAX_SINCE_BREAK_H = 8;
+
+/** Hours from 0 to `max` under `key`, or null when absent or out of range. */
+function readHours(params: URLSearchParams, key: string, max: number): number | null {
+  const text = params.get(key);
+  if (text === null || text.trim() === "") return null;
+  const hours = Number(text);
+  return Number.isFinite(hours) && hours >= 0 && hours <= max ? hours : null;
+}
 
 function formatCoordinate(n: number): string {
   // 5 decimals is about 1 m: enough to replay the same Trip, short enough to share.
@@ -45,6 +57,8 @@ export function tripToSearch(request: PlanRequest): string {
   params.set("load", String(request.load_lb));
   params.set("interval", String(request.interval_mi));
   params.set("hos", request.hos ? "1" : "0");
+  if (request.hos_driven_h) params.set("driven", String(request.hos_driven_h));
+  if (request.hos_since_break_h) params.set("since_break", String(request.hos_since_break_h));
   params.set("scenario", request.scenario);
   return params.toString();
 }
@@ -66,6 +80,10 @@ export function tripFromSearch(search: string): Partial<TripInputs> | null {
   if (interval !== undefined) inputs.intervalMi = interval;
   const hos = params.get("hos");
   if (hos === "1" || hos === "0") inputs.hos = hos === "1";
+  const driven = readHours(params, "driven", MAX_DRIVEN_H);
+  if (driven !== null) inputs.hosDrivenH = driven;
+  const sinceBreak = readHours(params, "since_break", MAX_SINCE_BREAK_H);
+  if (sinceBreak !== null) inputs.hosSinceBreakH = Math.min(sinceBreak, driven ?? 0);
   const scenario = SCENARIOS.find((s) => s === params.get("scenario"));
   if (scenario !== undefined) inputs.scenario = scenario;
   return inputs;

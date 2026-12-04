@@ -7,29 +7,66 @@ function recommendation(page: import("@playwright/test").Page) {
   return page.getByRole("complementary", { name: "Recommended route" });
 }
 
-test("Seam 3: a routing error shows the provider's message and keeps the form editable", async ({
+test("Seam 3: no route says so in plain words, hides the provider text and keeps the form editable", async ({
   page,
 }) => {
   await page.route("**/api/plan", (route) =>
     route.fulfill({
       status: 502,
-      json: { code: "routing_unavailable", message: "TomTom could not find a route." },
+      json: { code: "no_route", message: "MAP_MATCHING_FAILURE: Origin 41.2,-87.9" },
     }),
   );
   await openApp(page);
   await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
 
   const error = page.getByTestId("plan-error");
-  await expect(error).toContainText("Could not plan this trip");
-  await expect(error).toContainText("TomTom could not find a route.");
+  await expect(error).toContainText("No truck route between these places");
   // In view without scrolling the form: it takes the Recommendation card's place.
   await expect(error).toBeInViewport();
-  await expect(recommendation(page)).toContainText("Could not plan this trip");
+  // The provider's text stays behind "Details".
+  await expect(error).not.toContainText("MAP_MATCHING_FAILURE");
+  await error.getByRole("button", { name: "Details" }).click();
+  await expect(error).toContainText("MAP_MATCHING_FAILURE");
+  // The empty dock says why it is empty instead of pulsing a skeleton.
+  const dock = page.getByRole("region", { name: "Route timeline" });
+  await expect(dock).toContainText("this Trip could not be planned");
+  await expect(dock).not.toHaveAttribute("aria-busy", "true");
+
+  // "Change origin" opens the Origin picker.
+  await error.getByRole("button", { name: "Change origin" }).click();
+  await expect(page.getByPlaceholder("City or address in the US or Canada")).toBeFocused();
+  await page.keyboard.press("Escape");
 
   // The form stays editable: a new Load weight plans again, and the error clears.
   await page.unroute("**/api/plan");
   const plan = await setLoadWeight(page, 30_000);
   expect(plan.routes.length).toBeGreaterThan(0);
+  await expect(error).toHaveCount(0);
+  await expect(recommendation(page).getByRole("heading", { name: /^Take Route/ })).toBeVisible();
+});
+
+test("Seam 3: a routing service failure offers Try again, which plans the Trip", async ({
+  page,
+}) => {
+  let fail = true;
+  await page.route("**/api/plan", (route) =>
+    fail
+      ? route.fulfill({
+          status: 502,
+          json: { code: "routing_failed", message: "TomTom routing failed (HTTP 500)." },
+        })
+      : route.continue(),
+  );
+  await openApp(page);
+  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+
+  const error = page.getByTestId("plan-error");
+  await expect(error).toContainText("The routing service did not answer");
+
+  fail = false;
+  const plan = nextPlan(page);
+  await error.getByRole("button", { name: "Try again" }).click();
+  await plan;
   await expect(error).toHaveCount(0);
   await expect(recommendation(page).getByRole("heading", { name: /^Take Route/ })).toBeVisible();
 });

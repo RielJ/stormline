@@ -33,6 +33,14 @@ class PlanRequest(BaseModel):
     load_lb: float = Field(description="Load weight in pounds (validated 0-45,000)")
     interval_mi: IntervalMi = 25
     hos: bool = True
+    hos_driven_h: float = Field(
+        default=0,
+        description="Hours already driven in the current shift (0-11); 0 is a rested driver",
+    )
+    hos_since_break_h: float = Field(
+        default=0,
+        description="Hours driven since the last 30-min Break (0-8, at most hos_driven_h)",
+    )
     scenario: Scenario = "live"
 
 

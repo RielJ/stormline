@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ChevronsUpDownIcon, RotateCwIcon } from "lucide-react";
+import { ChevronsUpDownIcon, CrosshairIcon, MapPinIcon, RotateCwIcon } from "lucide-react";
 
 import { Button } from "@/shared/ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@/shared/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import type { Place, Suggestion } from "@/shared/api/types";
@@ -20,13 +21,24 @@ import {
 
 type PlacePickerProps = {
   id: string;
+  /** Which Trip field this picks; other features find the trigger by it (`editPlace`). */
+  field: "origin" | "destination";
   value: Place | null;
   placeholder: string;
   onSelect: (place: Place) => void;
+  /** "Choose on map": the next map click sets this field instead. */
+  onChooseOnMap: () => void;
 };
 
 /** A place search (US and Canada) in a popover: type 3+ characters, pick a suggestion. */
-export function PlacePicker({ id, value, placeholder, onSelect }: PlacePickerProps) {
+export function PlacePicker({
+  id,
+  field,
+  value,
+  placeholder,
+  onSelect,
+  onChooseOnMap,
+}: PlacePickerProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -34,13 +46,24 @@ export function PlacePicker({ id, value, placeholder, onSelect }: PlacePickerPro
       <PopoverTrigger asChild>
         <Button
           id={id}
+          data-trip-field={field}
           variant="outline"
           type="button"
           role="combobox"
           aria-expanded={open}
           className="w-full justify-between font-normal"
         >
-          <span className="truncate">{value?.label ?? placeholder}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <MapPinIcon
+              aria-hidden
+              className={value ? "text-foreground/70" : "text-muted-foreground/70"}
+            />
+            {value ? (
+              <span className="truncate">{value.label}</span>
+            ) : (
+              <span className="truncate text-muted-foreground">{placeholder}</span>
+            )}
+          </span>
           <ChevronsUpDownIcon data-icon="inline-end" className="opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -51,13 +74,23 @@ export function PlacePicker({ id, value, placeholder, onSelect }: PlacePickerPro
             onSelect(place);
             setOpen(false);
           }}
+          onChooseOnMap={() => {
+            setOpen(false);
+            onChooseOnMap();
+          }}
         />
       </PopoverContent>
     </Popover>
   );
 }
 
-function PlaceSearch({ onSelect }: { onSelect: (place: Place) => void }) {
+function PlaceSearch({
+  onSelect,
+  onChooseOnMap,
+}: {
+  onSelect: (place: Place) => void;
+  onChooseOnMap: () => void;
+}) {
   const [query, setQuery] = useState("");
   const result = usePlaceSuggestions(query);
 
@@ -70,6 +103,13 @@ function PlaceSearch({ onSelect }: { onSelect: (place: Place) => void }) {
         placeholder="City or address in the US or Canada"
       />
       <CommandList>
+        <CommandGroup>
+          <CommandItem value="choose-on-map" onSelect={onChooseOnMap}>
+            <CrosshairIcon aria-hidden className="text-primary" />
+            Choose on map
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
         <SearchResults result={result} onSelect={onSelect} />
       </CommandList>
     </Command>

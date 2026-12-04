@@ -6,7 +6,7 @@ import pytest
 
 from geocoding.providers.base import GeocodeError
 from geocoding.schemas import Suggestion
-from geocoding.service import PRIMARY_TIMEOUT_S, FailoverGeocodeProvider
+from geocoding.service import PRIMARY_TIMEOUT_S, REVERSE_TIMEOUT_S, FailoverGeocodeProvider
 
 PHOTON_HIT = [Suggestion(label="Woodridge, IL", lat=41.75, lon=-88.05, country="US")]
 TOMTOM_HIT = [Suggestion(label="Woodridge MB", lat=49.28, lon=-96.15, country="CA")]
@@ -36,6 +36,14 @@ class FakeProvider:
             raise GeocodeError(self.error)
         self.finished += 1
         return self.result[:limit]
+
+    async def reverse(self, lat: float, lon: float) -> Suggestion | None:
+        self.calls.append(f"{lat},{lon}")
+        if self.delay_s:
+            await asyncio.sleep(self.delay_s)
+        if self.error:
+            raise GeocodeError(self.error)
+        return self.result[0] if self.result else None
 
 
 def run(provider: FailoverGeocodeProvider, q: str = "woodridge"):
@@ -97,3 +105,23 @@ def test_both_failing_raises_geocode_error():
     )
     with pytest.raises(GeocodeError, match="both failed"):
         run(failover)
+
+
+def test_a_map_click_waits_three_seconds_for_photon():
+    # Photon's reverse answers in about 1.2 to 1.5 s, so the typeahead cutoff would spend a
+    # TomTom call on every fourth click. A click is a one-off and can wait for the free provider.
+    assert REVERSE_TIMEOUT_S == 3.0
+    photon = FakeProvider("photon", PHOTON_HIT, delay_s=0.2)
+    tomtom = FakeProvider("tomtom_search", TOMTOM_HIT)
+    failover = FailoverGeocodeProvider(photon, tomtom, primary_timeout_s=0.1, reverse_timeout_s=0.5)
+
+    assert asyncio.run(failover.reverse(41.75, -88.05)) == PHOTON_HIT[0]
+    assert tomtom.calls == []
+
+
+def test_a_map_click_fails_over_when_photon_passes_the_reverse_cutoff():
+    photon = FakeProvider("photon", PHOTON_HIT, delay_s=0.5)
+    tomtom = FakeProvider("tomtom_search", TOMTOM_HIT)
+    failover = FailoverGeocodeProvider(photon, tomtom, primary_timeout_s=0.1, reverse_timeout_s=0.2)
+
+    assert asyncio.run(failover.reverse(41.75, -88.05)) == TOMTOM_HIT[0]

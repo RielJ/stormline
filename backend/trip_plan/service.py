@@ -152,7 +152,13 @@ async def _routes(query: RouteQuery) -> tuple[list[Route], str | None]:
 
 def _place(route: Route, req: PlanRequest, depart_utc: datetime) -> _RouteWork:
     placements = place_checkpoints(route.polyline, route.distance_mi, req.interval_mi)
-    rest_stops = plan_rest_stops(route, depart_utc, req.hos)
+    rest_stops = plan_rest_stops(
+        route,
+        depart_utc,
+        req.hos,
+        driven_h=req.hos_driven_h,
+        since_break_h=req.hos_since_break_h,
+    )
     etas = [eta_at(depart_utc, route.profile, rest_stops, p.distance_mi) for p in placements]
     return _RouteWork(route=route, placements=placements, rest_stops=rest_stops, etas=etas)
 

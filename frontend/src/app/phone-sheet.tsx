@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { dockReachFor, SHEET_PEEK } from "@/shared/layout/layout-metrics";
+import { SHEET_PEEK } from "@/shared/layout/layout-metrics";
 
 const SNAPS = ["peek", "half", "full"] as const;
 type Snap = (typeof SNAPS)[number];
@@ -26,8 +26,8 @@ function useViewportHeight(): number {
   return height;
 }
 
-function snapHeights(viewportHeight: number): Record<Snap, number> {
-  const room = Math.max(SHEET_PEEK, viewportHeight - dockReachFor(true) - MAP_SLIVER);
+function snapHeights(viewportHeight: number, dockReach: number): Record<Snap, number> {
+  const room = Math.max(SHEET_PEEK, viewportHeight - dockReach - MAP_SLIVER);
   return { peek: SHEET_PEEK, half: Math.max(SHEET_PEEK, Math.round(room / 2)), full: room };
 }
 
@@ -35,15 +35,17 @@ type PhoneSheetProps = {
   children: ReactNode;
   /** Hidden (slid down and inert) while a playback runs. */
   hidden: boolean;
+  /** What the Route timeline dock takes off the bottom; 0 when there is no dock yet. */
+  dockReach: number;
 };
 
 /**
  * The phone layout's cards (below 768 px): one sheet above the dock that drags between
  * peek, half and full. Its handle is also a button that cycles the snaps from the keyboard.
  */
-export function PhoneSheet({ children, hidden }: PhoneSheetProps) {
+export function PhoneSheet({ children, hidden, dockReach }: PhoneSheetProps) {
   const viewportHeight = useViewportHeight();
-  const heights = snapHeights(viewportHeight);
+  const heights = snapHeights(viewportHeight, dockReach);
   const [snap, setSnap] = useState<Snap>("half");
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const drag = useRef<{ y: number; start: number; moved: boolean } | null>(null);

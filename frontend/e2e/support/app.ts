@@ -11,7 +11,7 @@ import type { PlanRequest, PlanResponse } from "@/shared/api/types";
 export const BROWSER_NOW = new Date("2026-12-03T13:30:00Z");
 
 /** A blank map style: no tile, glyph or sprite requests, and a plain background. */
-const BLANK_STYLE = {
+export const BLANK_STYLE = {
   version: 8,
   sources: {},
   layers: [{ id: "background", type: "background", paint: { "background-color": "#f8fafc" } }],
@@ -22,12 +22,13 @@ const BLANK_STYLE = {
  * request that would leave the machine, and a plain background keeps colour checks on the
  * deck.gl layers exact.
  */
-export async function openApp(page: Page): Promise<void> {
+export async function openApp(
+  page: Page,
+  { style = BLANK_STYLE }: { style?: object } = {},
+): Promise<void> {
   await page.clock.setFixedTime(BROWSER_NOW);
   await page.route("https://tiles.openfreemap.org/**", (route) =>
-    route.request().url().includes("/styles/")
-      ? route.fulfill({ json: BLANK_STYLE })
-      : route.abort(),
+    route.request().url().includes("/styles/") ? route.fulfill({ json: style }) : route.abort(),
   );
   await page.goto("/");
 }

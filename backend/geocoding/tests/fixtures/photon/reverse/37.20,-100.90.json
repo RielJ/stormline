@@ -1,0 +1,33 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "W",
+                "osm_id": 13245089,
+                "osm_key": "highway",
+                "osm_value": "tertiary",
+                "type": "street",
+                "name": "County Road I",
+                "county": "Seward",
+                "state": "Kansas",
+                "country": "United States",
+                "countrycode": "US",
+                "extent": [
+                    -100.923067,
+                    37.2375392,
+                    -100.922338,
+                    37.188386
+                ]
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    -100.9230601,
+                    37.2127227
+                ]
+            }
+        }
+    ]
+}

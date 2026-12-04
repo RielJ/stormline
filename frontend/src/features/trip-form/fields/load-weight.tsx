@@ -8,12 +8,11 @@ import {
   InputGroupText,
 } from "@/shared/ui/input-group";
 import { Label } from "@/shared/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
+import { useUnits } from "@/shared/units/units-store";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
 type WeightUnit = "lb" | "kg";
 
-const UNITS = ["lb", "kg"] as const satisfies readonly WeightUnit[];
 const KG_PER_LB = 0.45359237;
 const MAX_LB = 45_000;
 /** Pounds per unit: the store always holds lb. */
@@ -42,30 +41,34 @@ function parseLb({ text, unit }: { text: string; unit: WeightUnit }): number | n
   return Math.min(MAX_LB, Math.round(value * LB_PER_UNIT[unit]));
 }
 
-function toWeightUnit(value: string): WeightUnit | undefined {
-  return UNITS.find((unit) => unit === value);
-}
-
 /**
- * Load weight in lb or kg, stored in lb. A value is committed on blur or Enter; an
+ * Load weight in the Unit system's weight unit (lb or kg), stored in lb. A value is committed on blur or Enter; an
  * impossible weight (negative, above 45,000 lb, not a number) is refused and the last
  * good value stays in the Trip.
  */
 export function LoadWeight() {
   const loadLb = useTripStore((s) => s.loadLb);
   const setTrip = useTripStore((s) => s.setTrip);
-  const [unit, setUnit] = useState<WeightUnit>("lb");
+  const unit: WeightUnit = useUnits().weightUnit;
   // Text being typed; null shows the stored weight.
   const [draft, setDraft] = useState<string | null>(null);
   const inputId = useId();
   const hintId = useId();
 
+  // Blank (no draft, nothing stored) is not an error: the Trip just is not complete yet.
+  const blank = draft === null ? loadLb === null : draft.trim() === "";
   const draftLb = draft === null ? loadLb : parseLb({ text: draft, unit });
-  const invalid = draftLb === null;
+  const invalid = !blank && draftLb === null;
   const otherUnit: WeightUnit = unit === "lb" ? "kg" : "lb";
 
   function commit() {
     if (draft === null) return;
+    if (draft.trim() === "") {
+      // Clearing the field clears the weight; the Trip waits for a new one.
+      setTrip({ loadLb: null });
+      setDraft(null);
+      return;
+    }
     const lb = parseLb({ text: draft, unit });
     if (lb === null) return;
     setTrip({ loadLb: lb });
@@ -75,62 +78,44 @@ export function LoadWeight() {
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={inputId}>Load weight</Label>
-      <div className="flex items-center gap-2">
-        <InputGroup>
-          <InputGroupInput
-            id={inputId}
-            inputMode="decimal"
-            autoComplete="off"
-            aria-invalid={invalid}
-            aria-describedby={hintId}
-            value={draft ?? numberFormat.format(toUnit({ lb: loadLb, unit }))}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                // Stop the form's implicit submit: it would click the first button (a preset).
-                e.preventDefault();
-                commit();
-              }
-              if (e.key === "Escape") setDraft(null);
-            }}
-          />
-          <InputGroupAddon align="inline-end">
-            <InputGroupText>{unit}</InputGroupText>
-          </InputGroupAddon>
-        </InputGroup>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Load weight unit"
-          value={unit}
-          onValueChange={(value) => {
-            // Radix sends "" when the pressed item is clicked again; keep the unit.
-            const next = toWeightUnit(value);
-            if (!next) return;
-            commit();
-            setDraft(null);
-            setUnit(next);
+      <InputGroup>
+        <InputGroupInput
+          id={inputId}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-invalid={invalid}
+          aria-describedby={hintId}
+          placeholder="e.g. 42,000"
+          aria-required
+          value={
+            draft ?? (loadLb === null ? "" : numberFormat.format(toUnit({ lb: loadLb, unit })))
+          }
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              // Stop the form's implicit submit: it would click the first button (a preset).
+              e.preventDefault();
+              commit();
+            }
+            if (e.key === "Escape") setDraft(null);
           }}
-        >
-          {UNITS.map((u) => (
-            <ToggleGroupItem key={u} value={u} aria-label={`Weight in ${u}`}>
-              {u}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>{unit}</InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
       <p
         id={hintId}
         className={cn("text-xs", invalid ? "text-destructive" : "text-muted-foreground")}
       >
         {invalid
           ? `Enter a weight from 0 to ${numberFormat.format(maxIn(unit))} ${unit}.`
-          : `Freight only, without tractor and trailer · ${numberFormat.format(
-              toUnit({ lb: draftLb, unit: otherUnit }),
-            )} ${otherUnit}`}
+          : draftLb === null
+            ? "Freight only, without tractor and trailer. Needed to plan."
+            : `Freight only, without tractor and trailer · ${numberFormat.format(
+                toUnit({ lb: draftLb, unit: otherUnit }),
+              )} ${otherUnit}`}
       </p>
     </div>
   );

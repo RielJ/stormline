@@ -17,9 +17,14 @@ export type TripState = {
   destination: Place | null;
   /** Departure time in the origin's local time, "YYYY-MM-DDTHH:mm". */
   departureLocal: string | null;
-  loadLb: number;
+  /** Pounds; null until the user enters one (there is no default load). */
+  loadLb: number | null;
   intervalMi: IntervalMi;
   hos: boolean;
+  /** Hours already driven in the current shift (0-11); 0 is a rested driver (ADR-0007). */
+  hosDrivenH: number;
+  /** Hours driven since the last Break (0-8, at most `hosDrivenH`). */
+  hosSinceBreakH: number;
   scenario: Scenario;
   hoveredRouteId: string | null;
   /**
@@ -43,9 +48,11 @@ export const DEFAULT_TRIP: TripInputs = {
   origin: null,
   destination: null,
   departureLocal: null,
-  loadLb: 25_000,
+  loadLb: null,
   intervalMi: 25,
   hos: true,
+  hosDrivenH: 0,
+  hosSinceBreakH: 0,
   scenario: "live",
 };
 
@@ -87,7 +94,17 @@ export function viewedRoute(
 
 /** The POST /api/plan body for the current Trip, or null while it is incomplete. */
 export function usePlanRequest(): PlanRequest | null {
-  const { origin, destination, departureLocal, loadLb, intervalMi, hos, scenario } = useTripStore(
+  const {
+    origin,
+    destination,
+    departureLocal,
+    loadLb,
+    intervalMi,
+    hos,
+    hosDrivenH,
+    hosSinceBreakH,
+    scenario,
+  } = useTripStore(
     useShallow((s) => ({
       origin: s.origin,
       destination: s.destination,
@@ -95,11 +112,13 @@ export function usePlanRequest(): PlanRequest | null {
       loadLb: s.loadLb,
       intervalMi: s.intervalMi,
       hos: s.hos,
+      hosDrivenH: s.hosDrivenH,
+      hosSinceBreakH: s.hosSinceBreakH,
       scenario: s.scenario,
     })),
   );
   return useMemo(() => {
-    if (!origin || !destination || !departureLocal) return null;
+    if (!origin || !destination || !departureLocal || loadLb === null) return null;
     return {
       origin,
       destination,
@@ -107,7 +126,19 @@ export function usePlanRequest(): PlanRequest | null {
       load_lb: loadLb,
       interval_mi: intervalMi,
       hos,
+      hos_driven_h: hosDrivenH,
+      hos_since_break_h: hosSinceBreakH,
       scenario,
     };
-  }, [origin, destination, departureLocal, loadLb, intervalMi, hos, scenario]);
+  }, [
+    origin,
+    destination,
+    departureLocal,
+    loadLb,
+    intervalMi,
+    hos,
+    hosDrivenH,
+    hosSinceBreakH,
+    scenario,
+  ]);
 }

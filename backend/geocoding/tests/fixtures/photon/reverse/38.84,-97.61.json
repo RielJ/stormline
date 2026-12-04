@@ -1,0 +1,35 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "W",
+                "osm_id": 13237398,
+                "osm_key": "highway",
+                "osm_value": "tertiary",
+                "type": "street",
+                "name": "West Iron Avenue",
+                "city": "Salina",
+                "county": "Saline",
+                "state": "Kansas",
+                "country": "United States",
+                "postcode": "67401",
+                "countrycode": "US",
+                "extent": [
+                    -97.6124392,
+                    38.8405406,
+                    -97.6091015,
+                    38.8405159
+                ]
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    -97.6107704,
+                    38.840527
+                ]
+            }
+        }
+    ]
+}

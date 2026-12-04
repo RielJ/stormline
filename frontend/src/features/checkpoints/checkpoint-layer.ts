@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 import type { Checkpoint, PlanResponse } from "@/shared/api/types";
 import { useCheckpointDrawer } from "@/features/checkpoints/checkpoint-drawer-store";
 import { useHoveredCheckpoint } from "@/features/checkpoints/hovered-checkpoint";
+import { useMapPickStore } from "@/features/map-pick/map-pick-store";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { riskStyle } from "@/features/risk/risk-style";
 
@@ -47,9 +48,11 @@ export function useCheckpointLayers(plan: PlanResponse | undefined): Layer[] {
         onHover: ({ object, x, y }: PickingInfo<CheckpointDatum>) => {
           setHovered(object ? { ...object, timeZone, x, y } : null);
         },
-        // A click opens the Checkpoint drawer, but not during a playback (v6 checkpointClick).
+        // A click opens the Checkpoint drawer, but not during a playback (v6 checkpointClick)
+        // nor while "Choose on map" is picking a place.
         onClick: ({ object }: PickingInfo<CheckpointDatum>) => {
           if (!object || usePlaybackStore.getState().phase !== "idle") return;
+          if (useMapPickStore.getState().field) return;
           setHovered(null);
           useCheckpointDrawer.getState().open({ routeId: object.routeId, index: object.index });
         },

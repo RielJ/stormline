@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/geocode/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The nearest drivable street to a point in the US or Canada */
+        get: operations["reversePlace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/geocode/timezone": {
         parameters: {
             query?: never;
@@ -340,7 +357,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited";
+            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place";
             /** Message */
             message: string;
             /** Field */
@@ -384,6 +401,18 @@ export interface components {
              * @default true
              */
             hos: boolean;
+            /**
+             * Hos Driven H
+             * @description Hours already driven in the current shift (0-11); 0 is a rested driver
+             * @default 0
+             */
+            hos_driven_h: number;
+            /**
+             * Hos Since Break H
+             * @description Hours driven since the last 30-min Break (0-8, at most hos_driven_h)
+             * @default 0
+             */
+            hos_since_break_h: number;
             /**
              * Scenario
              * @default live
@@ -551,6 +580,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Suggestion"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    reversePlace: {
+        parameters: {
+            query: {
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Too Many Requests */
