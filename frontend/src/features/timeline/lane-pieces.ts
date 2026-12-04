@@ -1,6 +1,4 @@
-// Pure route-lane geometry for the dock (v6 `laneHTML`, `axisHTML`). `node --test` imports
-// this file (lane-pieces.test.ts): import values only from relative siblings with `.ts`;
-// `@/` only for types.
+// Pure route-lane geometry for the dock (v6 `laneHTML`, `axisHTML`).
 import type { RiskLevel } from "@/shared/api/types";
 
 /** The timeline's last hour (the slider's end). */

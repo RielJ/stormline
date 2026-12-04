@@ -1,5 +1,4 @@
-// Pure Truck marker position. `node --test` imports this file (truck-at.test.ts): import
-// values only from relative siblings with the `.ts` extension; `@/` only for types.
+// Pure Truck marker position.
 import type { LonLat, PlanRoute, ProfilePoint, RestStop, RiskLevel } from "@/shared/api/types";
 
 type TruckPlace = {

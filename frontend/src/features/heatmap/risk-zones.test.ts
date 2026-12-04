@@ -1,10 +1,9 @@
-// Unit tests for the smooth risk zones, run with `pnpm --filter frontend test:unit` (plain
-// `node --test`, see features/playback/playback-hour.test.ts). Expected values are worked
+// Unit tests for the smooth risk zones. Expected values are worked
 // by hand from the v6 prototype's numbers: zone alpha 0.13 (Low) and 0.3 (Moderate), a
 // 0.7 contour alpha, a margin of one cell west and south of the outermost cells' corners
 // and two cells east and north of their south-west corners.
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import type { HeatmapResponse } from "@/shared/api/types";
 import { buildRiskZones, crossFade, type RiskZones, type ZoneColours } from "./risk-zones.ts";

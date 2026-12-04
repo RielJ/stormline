@@ -2,8 +2,7 @@
  * What a failed Trip plan tells the user: a plain title and line, the actions that can fix
  * it, and the provider's own text (kept out of the body, shown only on request).
  *
- * Pure, with no imports, so `node --test` can load it. It reads the error by shape rather than
- * by class: an ApiRequestError carries `code` and `field`; a network failure carries neither.
+ * Pure, with no imports. It reads the error by shape rather than by class: an ApiRequestError carries `code` and `field`; a network failure carries neither.
  */
 
 /** `origin`/`destination` open that place picker; `retry` sends the same request again. */

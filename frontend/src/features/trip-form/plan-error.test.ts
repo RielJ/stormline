@@ -1,7 +1,5 @@
-// Unit tests run with `pnpm --filter frontend test:unit` (plain `node --test`); see the
-// header of features/playback/playback-hour.test.ts for the import rules.
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import { describePlanError } from "./plan-error.ts";
 

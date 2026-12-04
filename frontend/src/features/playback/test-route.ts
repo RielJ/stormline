@@ -1,5 +1,4 @@
-// A hand-built Route for the playback unit tests (`node --test`): import values only from
-// relative siblings with the `.ts` extension.
+// A hand-built Route for the playback unit tests.
 import type { Checkpoint, PlanRoute, RiskLevel } from "@/shared/api/types";
 
 const DEPART = Date.parse("2026-12-03T14:00:00Z");

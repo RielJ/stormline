@@ -1,6 +1,5 @@
-// `node --test` imports this file (route-focus.test.ts): import values only from packages or
-// relative siblings with the `.ts` extension. It stays React-free; the playback-store wiring
-// and the React hooks live in `use-route-focus.ts`.
+// This file stays React-free; the playback-store wiring and the React hooks live in
+// `use-route-focus.ts`.
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";

@@ -1,6 +1,5 @@
-// Runs under `node --test` (see playback-hour.test.ts for the import convention).
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import { drivenTrail, headingAt, tripPath, truckAt } from "./truck-at.ts";
 import { testRoute } from "./test-route.ts";

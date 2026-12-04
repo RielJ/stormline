@@ -1,6 +1,5 @@
-// Runs under `node --test` (see playback-hour.test.ts for the import convention).
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import type { PlanResponse } from "@/shared/api/types";
 import {

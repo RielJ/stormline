@@ -1,11 +1,5 @@
-// Unit tests run with `pnpm --filter frontend test:unit`: plain `node --test` with Node 24's
-// built-in type stripping, no test framework and no config. Node does not resolve the `@/`
-// alias at runtime, so a test file and every module it imports at runtime must import
-// values from relative siblings with the `.ts` extension (`./playback-hour.ts`). `@/` is
-// fine for `import type`, which Node erases. Only erasable TypeScript works (no enums,
-// namespaces or parameter properties), and test files end in `.test.ts`.
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import { clampHour, MAX_SLIDER_HOUR, stepHour, wholeHour } from "./playback-hour.ts";
 

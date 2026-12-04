@@ -1,6 +1,3 @@
-// `node --test` imports this file (route-card-placement.test.ts): import values only from
-// relative siblings with the `.ts` extension.
-
 /** A point in px from the map container's top-left corner. */
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };

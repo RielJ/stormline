@@ -1,6 +1,5 @@
-// Runs under `node --test` (see playback-hour.test.ts for the import convention).
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { beforeEach, describe, test } from "vitest";
 
 import { usePlaybackStore } from "./playback-store.ts";
 

@@ -1,5 +1,3 @@
-// `node --test` imports this file (playback-store.test.ts): import values only from
-// packages or relative siblings with the `.ts` extension.
 import { useEffect } from "react";
 import { create, type StoreApi } from "zustand";
 

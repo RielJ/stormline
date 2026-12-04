@@ -15,7 +15,10 @@
     "test": "pnpm run test:unit && pnpm run test:api",
     "test:unit": "pnpm --filter frontend test:unit",
     "test:api": "uv run --directory backend pytest",
-    "test:e2e": "pnpm --filter frontend test:e2e",
+    "test:e2e": "pnpm run test:e2e:full",
+    "test:e2e:smoke": "pnpm --filter frontend exec playwright test --project=chromium e2e/gpu.spec.ts e2e/preset.spec.ts e2e/load-weight.spec.ts e2e/slider.spec.ts",
+    "test:e2e:full": "pnpm --filter frontend exec playwright test --project=chromium",
+    "test:e2e:all": "pnpm --filter frontend exec playwright test",
     "gen:types": "bash scripts/gen-types.sh",
     "types:check": "bash scripts/gen-types.sh --check"
   },

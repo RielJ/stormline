@@ -1,7 +1,5 @@
-// Runs under `node --test` (see features/playback/playback-hour.test.ts for the import
-// convention: values only from relative siblings with `.ts`, `@/` only for types).
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import type { Checkpoint, PlanRoute, RestStop, RiskLevel } from "@/shared/api/types";
 

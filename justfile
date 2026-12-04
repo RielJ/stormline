@@ -46,7 +46,7 @@ ports-free:
 test:
     pnpm test
 
-# Frontend unit tests (node --test).
+# Frontend unit tests (Vitest).
 test-unit:
     pnpm test:unit
 

@@ -1,6 +1,3 @@
-// `node --test` imports this file (key-nodes.test.ts): import values only from relative
-// siblings with the `.ts` extension; `@/` is fine for `import type` (see
-// features/playback/playback-hour.test.ts).
 import type { Checkpoint, LonLat, PlanRoute, ProfilePoint, RiskLevel } from "@/shared/api/types";
 
 /** Where a key node sits on its Route, and when the truck gets there. */

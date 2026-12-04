@@ -1,6 +1,5 @@
-// Runs under `node --test` (see playback-hour.test.ts for the import convention).
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { afterEach, beforeEach, describe, vi, test } from "vitest";
 
 import type { PlanResponse } from "@/shared/api/types";
 import {
@@ -149,11 +148,11 @@ describe("createRouteFocusStore", () => {
   let store: RouteFocusStore;
 
   beforeEach(() => {
-    mock.timers.enable({ apis: ["setTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     playback = IDLE;
     store = createRouteFocusStore(() => playback);
   });
-  afterEach(() => mock.timers.reset());
+  afterEach(() => vi.useRealTimers());
 
   test("a map hover highlights the Route and shows its card at the pointer", () => {
     store.hover({ routeId: "A", source: "map", anchor: MAP_ANCHOR });
@@ -166,9 +165,9 @@ describe("createRouteFocusStore", () => {
     store.hover({ routeId: "A", source: "map", anchor: MAP_ANCHOR });
     store.leave("map");
     assert.equal(store.getState().hovered, null);
-    mock.timers.tick(HIDE_DELAY_MS - 1);
+    vi.advanceTimersByTime(HIDE_DELAY_MS - 1);
     assert.notEqual(store.getState().card, null);
-    mock.timers.tick(1);
+    vi.advanceTimersByTime(1);
     assert.equal(store.getState().card, null);
   });
 
@@ -182,7 +181,7 @@ describe("createRouteFocusStore", () => {
     store.hover({ routeId: "A", source: "map", anchor: MAP_ANCHOR });
     store.leave("map");
     store.hover({ routeId: "C", source: "map", anchor: MAP_ANCHOR });
-    mock.timers.tick(HIDE_DELAY_MS * 2);
+    vi.advanceTimersByTime(HIDE_DELAY_MS * 2);
     assert.deepEqual(store.getState().card, { routeId: "C", anchor: MAP_ANCHOR });
   });
 
@@ -249,7 +248,7 @@ describe("createRouteFocusStore", () => {
     store.leave("map");
     store.dropHover();
     store.hover({ routeId: "C", source: "map", anchor: MAP_ANCHOR });
-    mock.timers.tick(HIDE_DELAY_MS);
+    vi.advanceTimersByTime(HIDE_DELAY_MS);
     assert.notEqual(store.getState().card, null);
   });
 

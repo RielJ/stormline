@@ -1,6 +1,4 @@
-// Pure helpers for what lies along a Route during playback. `node --test` imports this file
-// (route-events.test.ts): import values only from relative siblings with the `.ts`
-// extension; `@/` only for types.
+// Pure helpers for what lies along a Route during playback.
 import type { Checkpoint, PlanRoute, RiskLevel } from "@/shared/api/types";
 
 import { hourAtMile, restSpans, tripHours } from "./truck-at.ts";

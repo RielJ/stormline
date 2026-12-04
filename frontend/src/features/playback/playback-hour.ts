@@ -1,5 +1,4 @@
-// Pure Slider hour helpers. `node --test` imports this file directly, so it may import
-// values only from relative siblings with the `.ts` extension (see playback-hour.test.ts).
+// Pure Slider hour helpers.
 
 /** The last Slider hour: 48 hours after the Departure time. */
 export const MAX_SLIDER_HOUR = 48;

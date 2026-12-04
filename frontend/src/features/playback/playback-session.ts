@@ -1,5 +1,3 @@
-// `node --test` imports this file (playback-session.test.ts): import values only from
-// packages or relative siblings with the `.ts` extension; `@/` only for types.
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
 import type { MapCamera } from "@/shared/map/map-camera";
 import { clampHour, MAX_SLIDER_HOUR } from "./playback-hour.ts";

@@ -1,5 +1,4 @@
-// Fakes for playback-session.test.ts (`node --test`): import values only from packages or
-// relative siblings with the `.ts` extension; `@/` only for types.
+// Fakes for playback-session.test.ts.
 import type { Bounds } from "@/shared/map/bounds";
 import type { CameraMotion, CameraTarget, MapCamera } from "@/shared/map/map-camera";
 import type { CameraPads } from "@/shared/layout/layout-metrics";
