@@ -12,12 +12,12 @@ One `hourly()` call:
    `{base_url}/v1/forecast` with mph, inch and Unix-time parameters, and caches each hour.
    `core.http` caps concurrent requests at `PROVIDER_CONCURRENCY["open_meteo"]`.
 4. Retries a POST on 429, 5xx or a failed connection after 0.5 s, 1 s and 2 s, then
-   raises `WeatherError` (the Trip plan service marks those Checkpoints Unknown).
+   raises `WeatherError` (`weather.forecast` decides what that means for each use).
 5. Rate limits (ticket 15). The free API limits each IP to 600 calls a minute, 5,000 an
    hour and 10,000 a day; its 429 names the limit in the body and sends no Retry-After.
    - An hourly or daily limit fails at once: no wait inside a request can outlast it.
    - A minutely limit, when `rate_limit_wait_s` is set (the Heatmap provider only, see
-     `core.providers`), is waited out once: Retry-After if Open-Meteo ever sends one, else
+     `weather.forecast`), is waited out once: Retry-After if Open-Meteo ever sends one, else
      `rate_limit_wait_s` (60 s), capped at 65 s, plus 0-5 s of random jitter so batches
      that hit the same limit do not retry together. Then one more attempt; a second 429
      fails. The wait is an `asyncio.sleep` outside the `core.http` slot, so other requests

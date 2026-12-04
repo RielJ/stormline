@@ -64,7 +64,7 @@ Every `schemas.py` already holds the full wave 1 contract. Fields a ticket has n
 Interfaces are `typing.Protocol`s in `{routing,weather,geocoding}/providers/base.py`, each with its error class (`RoutingError`, `WeatherError`, `GeocodeError`). `core/providers.py` picks the implementation from settings (`ROUTING_PROVIDER`, `WEATHER_PROVIDER`, `GEOCODE_PROVIDER`, each `fixture` by default or `live`) through these functions:
 
 - `routing_provider()`
-- `weather_provider(scenario)`
+- `weather_provider(scenario)`, since moved: `weather.forecast` now picks the weather source per use (Checkpoints or Heatmap) and owns batching and failure
 - `geocode_provider()`
 
 The fixture implementations work like this:

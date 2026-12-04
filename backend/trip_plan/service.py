@@ -9,7 +9,7 @@ ticket named in docs/seams/wave-1.md):
 4. checkpoints     checkpoints.sampling.place_checkpoints
 5. rest stops      rest_stops.hos.plan_rest_stops
 6. ETA             trip_plan.eta (drive_time_at + rest_offset_before)
-7. weather at ETA  WeatherProvider.hourly (one batched call) + forecast_lookup.conditions_at
+7. weather at ETA  weather.forecast (Checkpoints use) + forecast_lookup.conditions_at
 8. risk            risk.rules.grade
 9. ranking         ranking.ranking.rank_routes
 
@@ -41,8 +41,8 @@ from trip_plan.plan_id import InvalidPlanId, decode_plan_id, encode_plan_id
 from trip_plan.schemas import PlanRequest, PlanResponse, PlanRoute
 from trip_plan.timezone import local_to_utc, timezone_at
 from trip_plan.validation import validate_trip
+from weather.forecast import forecast
 from weather.forecast_lookup import conditions_at
-from weather.providers.base import WeatherError
 from weather.schemas import HourlySeries
 
 
@@ -168,15 +168,15 @@ async def _grade_checkpoints(
 ) -> list[list[Checkpoint]]:
     points = [LatLon(lat=p.position[1], lon=p.position[0]) for w in work for p in w.placements]
     all_etas = [eta for w in work for eta in w.etas]
-    series: list[HourlySeries | None]
-    try:
-        series = await providers.weather_provider(req.scenario, depart_utc).hourly(
-            points,
-            start_utc=min(all_etas) - timedelta(hours=1),
-            end_utc=max(all_etas) + timedelta(hours=2),
-        )
-    except WeatherError:
-        series = [None] * len(points)
+    weather = await forecast(
+        points,
+        use="checkpoints",
+        scenario=req.scenario,
+        depart_utc=depart_utc,
+        start_utc=min(all_etas) - timedelta(hours=1),
+        end_utc=max(all_etas) + timedelta(hours=2),
+    )
+    series = weather.series
 
     out: list[list[Checkpoint]] = []
     i = 0

@@ -5,14 +5,15 @@ import { useEffect, useMemo } from "react";
 import type { PlanResponse, RestStop } from "@/shared/api/types";
 import { useHoveredRestStop } from "@/features/rest-stops/hovered-rest-stop";
 import { PIN_HEIGHT, PIN_WIDTH, REST_STOP_STYLES } from "@/features/rest-stops/rest-stop-style";
+import { EMPHASIS_RANK } from "@/features/routes/route-focus";
 import { routeLabel } from "@/features/routes/route-format";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { useRouteFocus } from "@/features/routes/use-route-focus";
 
 type RestStopDatum = {
   restStop: RestStop;
   routeId: string;
   routeLabel: string;
-  /** 0 alternative, 1 recommended, 2 hovered: higher draws on top and stands out. */
+  /** The Route's `EMPHASIS_RANK`: higher draws on top; above 0 stands out. */
   z: number;
 };
 
@@ -21,9 +22,12 @@ const NO_LAYERS: Layer[] = [];
 const OPAQUE: [number, number, number, number] = [255, 255, 255, 255];
 const FADED: [number, number, number, number] = [255, 255, 255, 150];
 
-/** Rest stop pins for every Route; the recommended and hovered Routes' pins stand out. */
+/**
+ * Rest stop pins for every Route, in the Route lines' order (hovered > selected > recommended
+ * > others); all but the others' pins stand out.
+ */
 export function useRestStopLayers(plan: PlanResponse | undefined): Layer[] {
-  const hoveredRouteId = useTripStore((s) => s.hoveredRouteId);
+  const focus = useRouteFocus(plan);
 
   // A new plan moves or removes the hovered Rest stop; drop its tooltip.
   useEffect(() => {
@@ -31,11 +35,10 @@ export function useRestStopLayers(plan: PlanResponse | undefined): Layer[] {
   }, [plan]);
 
   const data = useMemo<RestStopDatum[]>(() => {
-    if (!plan) return [];
-    const recommendedId = plan.recommendation.route_id;
+    if (!plan || !focus) return [];
     return plan.routes
       .flatMap((route, index) => {
-        const z = route.id === hoveredRouteId ? 2 : route.id === recommendedId ? 1 : 0;
+        const z = EMPHASIS_RANK[focus.get(route.id)?.emphasis ?? "other"];
         return route.rest_stops.map((restStop) => ({
           restStop,
           routeId: route.id,
@@ -44,7 +47,7 @@ export function useRestStopLayers(plan: PlanResponse | undefined): Layer[] {
         }));
       })
       .toSorted((a, b) => a.z - b.z);
-  }, [plan, hoveredRouteId]);
+  }, [plan, focus]);
 
   const timeZone = plan?.timezone;
 

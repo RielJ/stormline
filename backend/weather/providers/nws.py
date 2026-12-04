@@ -1,7 +1,7 @@
 """Live NWS (`api.weather.gov`) WeatherProvider: the Checkpoint fallback (ADR-0002).
 
 Used only for Checkpoints, and only after Open-Meteo has given up (see
-`weather.providers.failover` and `core.providers.weather_provider`). Never for the Heatmap.
+`weather.providers.failover` and `weather.forecast`). Never for the Heatmap.
 
 One `hourly()` call:
 

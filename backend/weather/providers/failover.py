@@ -3,7 +3,7 @@
 For Checkpoints the primary is Open-Meteo, which has already retried (0.5 s, 1 s, 2 s)
 before it raises `WeatherError`, and the fallback is NWS. The fallback is not asked to fill
 the primary's gaps: a None from the primary stays None (Unknown). If the fallback raises
-too, the error reaches the Trip plan service, which marks every Checkpoint Unknown.
+too, the error reaches `weather.forecast`, which marks every Checkpoint Unknown.
 """
 
 import logging

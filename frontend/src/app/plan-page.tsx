@@ -28,6 +28,11 @@ import { KeyNodePins } from "@/features/routes/key-node-pins";
 import { routeBounds } from "@/features/routes/route-bounds";
 import { RouteHoverCard } from "@/features/routes/route-hover-card";
 import { useRouteLayers } from "@/features/routes/route-layer";
+import {
+  useDrivenRouteId,
+  useDropRouteHoverOn,
+  useViewedRoute,
+} from "@/features/routes/use-route-focus";
 import { useStressScenarioShown } from "@/features/stress-scenario/use-stress-scenario-shown";
 import { DockPlaceholder } from "@/features/timeline/dock-placeholder";
 import { RouteDock, type HeatmapState } from "@/features/timeline/route-dock";
@@ -37,7 +42,7 @@ import { PlaceLabelCard } from "@/features/map-pick/place-label-card";
 import { useMapPickStore } from "@/features/map-pick/map-pick-store";
 import { PlanErrorCard } from "@/features/trip-form/plan-error-card";
 import { TripCard, TripFormBody, TripSummaryLine } from "@/features/trip-form/trip-card";
-import { usePlanRequest, useTripStore, useViewedRoute } from "@/features/trip-form/trip-store";
+import { usePlanRequest, useTripStore } from "@/features/trip-form/trip-store";
 import { useRecordRecentTrip } from "@/features/trip-history/recent-trips-store";
 
 /** Lets a pointer near a thin Route line under Checkpoint dots still pick it (ticket 18). */
@@ -303,6 +308,7 @@ function PlanMap({ plan, dockHeight, children }: PlanMapProps) {
   const planId = plan?.plan_id;
   const heatmapQuery = useHeatmapQuery(planId);
   useResetPlaybackOn(planId);
+  useDropRouteHoverOn(plan);
   const hour = usePlaybackStore((s) => s.hour);
   const heatmapLayers = useHeatmapLayers(heatmapQuery.data, hour);
 
@@ -355,9 +361,7 @@ function PlanMap({ plan, dockHeight, children }: PlanMapProps) {
 
 /** During Drive, the driven Route's key-node pins, lit as the truck passes them. */
 function DrivePins({ plan }: { plan: PlanResponse }) {
-  const routeId = usePlaybackStore((s) =>
-    s.phase !== "idle" && s.mode === "one" ? s.routeId : null,
-  );
+  const routeId = useDrivenRouteId();
   const upTo = usePlaybackStore((s) => Math.floor(s.hour / PIN_STEP_H) * PIN_STEP_H);
   const route = plan.routes.find((r) => r.id === routeId);
   return route ? <KeyNodePins route={route} upTo={upTo} /> : null;

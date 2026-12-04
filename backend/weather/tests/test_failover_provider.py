@@ -8,9 +8,9 @@ import pytest
 import time_machine
 
 from core import cache
-from core.providers import heatmap_weather_provider, weather_provider
 from core.testing import use_providers, weather_fixture
 from routing.schemas import LatLon
+from weather.forecast import weather_source
 from weather.providers.base import WeatherError, WeatherProvider
 from weather.providers.failover import FailoverWeatherProvider
 from weather.providers.nws import NwsWeatherProvider
@@ -109,7 +109,7 @@ def test_open_meteo_giving_up_falls_over_to_nws():
 def test_the_live_checkpoint_provider_is_open_meteo_then_nws(settings):
     settings.WEATHER_PROVIDER = "live"
     settings.OPEN_METEO_BASE_URL = "https://proxy.example.test/"
-    provider = weather_provider("live")
+    provider = weather_source("checkpoints", "live")
 
     assert isinstance(provider, FailoverWeatherProvider)
     assert isinstance(provider.primary, OpenMeteoWeatherProvider)
@@ -120,22 +120,22 @@ def test_the_live_checkpoint_provider_is_open_meteo_then_nws(settings):
 
 def test_the_live_heatmap_provider_is_open_meteo_only(settings):
     settings.WEATHER_PROVIDER = "live"
-    provider = heatmap_weather_provider("live")
+    provider = weather_source("heatmap", "live")
 
     assert isinstance(provider, OpenMeteoWeatherProvider)
 
 
 def test_fixture_mode_overrides_and_stress_are_unchanged(settings):
     settings.WEATHER_PROVIDER = "fixture"
-    assert weather_provider("live").name == "fixture"
-    assert heatmap_weather_provider("live").name == "fixture"
+    assert weather_source("checkpoints", "live").name == "fixture"
+    assert weather_source("heatmap", "live").name == "fixture"
 
     depart = datetime(2026, 12, 3, 14, tzinfo=UTC)
     settings.WEATHER_PROVIDER = "live"
-    assert isinstance(weather_provider("stress", depart), StressWeatherProvider)
-    assert isinstance(heatmap_weather_provider("stress", depart), StressWeatherProvider)
+    assert isinstance(weather_source("checkpoints", "stress", depart), StressWeatherProvider)
+    assert isinstance(weather_source("heatmap", "stress", depart), StressWeatherProvider)
 
     override = weather_fixture()
     with use_providers(weather=override):
-        assert weather_provider("live") is override
-        assert heatmap_weather_provider("live") is override
+        assert weather_source("checkpoints", "live") is override
+        assert weather_source("heatmap", "live") is override

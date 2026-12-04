@@ -16,14 +16,13 @@ import {
 import { MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
-import { hideRouteCard, showRouteCardAboveDock } from "@/features/routes/hovered-route";
 import { routeLabel } from "@/features/routes/route-format";
-import { useUnits } from "@/shared/units/units-store";
 import { RouteLetter } from "@/features/routes/route-letter";
+import { routeFocusStore, useRouteFocus } from "@/features/routes/use-route-focus";
 import { StressScenarioBadge } from "@/features/stress-scenario/stress-scenario-badge";
 import { LANE_HOURS, pct } from "@/features/timeline/lane-pieces";
 import { laneOf, timelineAxis, type Lane } from "@/features/timeline/route-lanes";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { useUnits } from "@/shared/units/units-store";
 
 /** Levels in the key and in a lane's spoken summary, mildest first (v6 `C.LEVELS`). */
 const KEY_LEVELS = [
@@ -208,26 +207,15 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
   const axis = useMemo(() => timelineAxis(plan), [plan]);
   const setHour = usePlaybackStore((s) => s.setHour);
   const hour = usePlaybackStore((s) => wholeHour(s.hour));
-  const sessionRouteId = usePlaybackStore((s) =>
-    s.phase !== "idle" && s.mode === "one" ? s.routeId : null,
-  );
-  const setSelected = useTripStore((s) => s.setSelectedRouteId);
-  const setHovered = useTripStore((s) => s.setHoveredRouteId);
+  const focus = useRouteFocus(plan);
   const units = useUnits();
   const recId = plan.recommendation.route_id;
-  // The lane the others dim behind: the driven Route, else a non-recommended selection.
-  const focus = sessionRouteId ?? (viewed.id !== recId ? viewed.id : null);
-  const pressedId = focus ?? viewed.id;
   const departMs = departureMs(plan.routes[0] ?? viewed);
   const tracksRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; routeId: string | null; moved: boolean } | null>(null);
 
-  const select = (routeId: string) => {
-    // v6 `selectRoute`: the selection is fixed while a playback runs, and a second click on
-    // the selected lane goes back to the Recommended route.
-    if (usePlaybackStore.getState().phase !== "idle") return;
-    setSelected(viewed.id === routeId && routeId !== recId ? recId : routeId);
-  };
+  // v6 `selectRoute`: a second click on the selected lane goes back to the Recommended route.
+  const select = (routeId: string) => routeFocusStore.select(plan, routeId, { toggle: true });
 
   const hourAtX = (clientX: number) => {
     const rect = tracksRef.current?.getBoundingClientRect();
@@ -246,34 +234,25 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
     if (d) {
       if (!d.moved && Math.abs(e.clientX - d.x) < CLICK_SLOP_PX) return;
       d.moved = true;
-      hideRouteCard({ now: true });
+      routeFocusStore.dismissCard();
       setHour(hourAtX(e.clientX));
       return;
     }
     hover((e.target as HTMLElement).closest<HTMLElement>("[data-route]")?.dataset.route, e.clientX);
   };
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const onPointerUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d) return;
-    if (!d.moved && d.routeId) select(d.routeId);
-    else if (!d.moved) setHour(hourAtX(e.clientX));
+    if (d && !d.moved && d.routeId) select(d.routeId);
   };
 
+  // The card shows above the dock at `clientX`; the Route focus ignores it during a Drive.
   const hover = (routeId: string | undefined, clientX: number) => {
-    if (!routeId) {
-      leave();
-      return;
-    }
-    setHovered(routeId);
-    const state = usePlaybackStore.getState();
-    if (state.phase !== "idle" && state.mode === "one") hideRouteCard({ now: true });
-    else showRouteCardAboveDock(routeId, clientX);
+    if (routeId)
+      routeFocusStore.hover({ routeId, source: "dock", anchor: { kind: "dock", clientX } });
+    else leave();
   };
-  const leave = () => {
-    setHovered(null);
-    hideRouteCard();
-  };
+  const leave = () => routeFocusStore.leave("dock");
 
   // The playhead follows the fractional hour on the compositor, without React renders.
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -306,22 +285,23 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
         </span>
         {lanes.map(({ route }, index) => {
           const recommended = route.id === recId;
+          const lane = focus.get(route.id);
           return (
             <button
               key={route.id}
               type="button"
               data-route={route.id}
-              aria-pressed={route.id === pressedId}
+              aria-pressed={lane?.pressed ?? false}
               aria-label={`${routeLabel(index)}${recommended ? ", recommended" : ""}, ${formatHours(route.total_time_s / 3600)}`}
-              data-dim={(focus !== null && route.id !== focus) || undefined}
+              data-dim={lane?.dimmed || undefined}
               className={cn(
                 "my-[3px] mr-2 flex min-w-0 items-center gap-2 rounded-lg px-2 text-left transition-[background-color,opacity] duration-150 hover:bg-muted aria-pressed:bg-muted data-dim:opacity-45",
                 compact && "my-0.5 mr-1 px-0.5",
               )}
               onClick={() => select(route.id)}
               onMouseMove={() => hover(route.id, laneCardX(tracksRef.current))}
-              onFocus={() => setHovered(route.id)}
-              onBlur={() => setHovered(null)}
+              onFocus={() => routeFocusStore.hover({ routeId: route.id, source: "dock" })}
+              onBlur={leave}
             >
               <RouteLetter index={index} recommended={recommended} small={compact} />
               {compact ? null : (
@@ -366,7 +346,7 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
               plan={plan}
               departMs={departMs}
               compact={compact}
-              dim={focus !== null && lane.route.id !== focus}
+              dim={focus.get(lane.route.id)?.dimmed ?? false}
             />
           ))}
         </div>

@@ -11,16 +11,15 @@ import {
   LOAD_RULE_SHORT,
   shortClock,
 } from "@/features/playback/playback-format";
-import { usePlaybackStore } from "@/features/playback/playback-store";
 import { useHoveredRestStop } from "@/features/rest-stops/hovered-rest-stop";
 import { REST_STOP_STYLES } from "@/features/rest-stops/rest-stop-style";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
-import { useHoveredRoute, type RouteCardAnchor } from "@/features/routes/hovered-route";
 import { KeyNodeDot, KeyNodePins } from "@/features/routes/key-node-pins";
 import { keyNodes, type KeyNode } from "@/features/routes/key-nodes";
 import { placeAboveDock, placeNear } from "@/features/routes/route-card-placement";
-import { leaveRouteOnMap } from "@/features/routes/route-layer";
+import type { RouteCardAnchor } from "@/features/routes/route-focus";
 import { formatDuration, routeLabel } from "@/features/routes/route-format";
+import { routeFocusStore, useRouteCard } from "@/features/routes/use-route-focus";
 import { useUnits, type Units } from "@/shared/units/units-store";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
@@ -338,7 +337,7 @@ function useLeaveRouteWhenPointerLeavesMap(): void {
     const onOut = (event: MapMouseEvent) => {
       const to = event.originalEvent.relatedTarget;
       if (to instanceof Node && container.contains(to)) return;
-      leaveRouteOnMap();
+      routeFocusStore.leave("map");
     };
     map.on("mouseout", onOut);
     return () => {
@@ -354,27 +353,25 @@ type RouteHoverCardProps = {
 };
 
 /**
- * The summary card of the Route under the pointer (on the map, or in its dock lane through
- * `showRouteCardAboveDock`), with its key nodes as numbered pins on the map. Hidden while a
- * Checkpoint or Rest stop tooltip shows and during a Drive; the pins show only while no
- * playback runs. Renders inside `<Map>` (MapShell's `mapOverlays`).
+ * The summary card the Route focus shows (a Route hovered on the map, or in its dock lane),
+ * with its key nodes as numbered pins on the map while no playback runs. Hidden while a
+ * Checkpoint or Rest stop tooltip shows; the Route focus hides it during a Drive. Renders
+ * inside `<Map>` (MapShell's `mapOverlays`).
  */
 export function RouteHoverCard({ plan, dockHeight = 0 }: RouteHoverCardProps) {
   useLeaveRouteWhenPointerLeavesMap();
-  const hovered = useHoveredRoute((s) => s.hovered);
+  const card = useRouteCard(plan);
   const tooltip = useHoveredCheckpoint((s) => s.hovered !== null);
   const restTooltip = useHoveredRestStop((s) => s.hovered !== null);
-  const driving = usePlaybackStore((s) => s.mode === "one" && s.phase !== "idle");
-  const idle = usePlaybackStore((s) => s.phase === "idle");
 
-  const index = hovered ? plan.routes.findIndex((r) => r.id === hovered.routeId) : -1;
+  const index = card ? plan.routes.findIndex((r) => r.id === card.routeId) : -1;
   const route = plan.routes[index];
-  if (!hovered || !route || tooltip || restTooltip || driving) return null;
+  if (!card || !route || tooltip || restTooltip) return null;
 
   return (
     <>
-      {idle ? <KeyNodePins route={route} /> : null}
-      <PlacedCard anchor={hovered.anchor} dockHeight={dockHeight} label={routeLabel(index)}>
+      {card.pins ? <KeyNodePins route={route} /> : null}
+      <PlacedCard anchor={card.anchor} dockHeight={dockHeight} label={routeLabel(index)}>
         <CardBody plan={plan} route={route} index={index} />
       </PlacedCard>
     </>

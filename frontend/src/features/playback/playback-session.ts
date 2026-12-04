@@ -1,8 +1,10 @@
+// `node --test` imports this file (playback-session.test.ts): import values only from
+// packages or relative siblings with the `.ts` extension; `@/` only for types.
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
 import type { MapCamera } from "@/shared/map/map-camera";
-import { clampHour, MAX_SLIDER_HOUR } from "@/features/playback/playback-hour";
-import { usePlaybackStore, type PlaybackMode } from "@/features/playback/playback-store";
-import { tripHours, truckAt } from "@/features/playback/truck-at";
+import { clampHour, MAX_SLIDER_HOUR } from "./playback-hour.ts";
+import type { PlaybackMode, PlaybackStore } from "./playback-store.ts";
+import { tripHours, truckAt } from "./truck-at.ts";
 
 /** Simulated hours per second: Drive, Drive while parked, Play all. */
 const SPEED = { one: 2.2, onePark: 9, all: 3 };
@@ -31,10 +33,34 @@ export type SessionView = {
   done: boolean;
 };
 
-/** A camera move that settles after `ms` even if MapLibre never reports its end. */
-function settle(move: Promise<void>, ms: number): Promise<void> {
-  return Promise.race([move, new Promise<void>((resolve) => setTimeout(resolve, ms))]);
-}
+/** Time as the session sees it: the frame loop and its timers. */
+export type PlaybackClock = {
+  /** Milliseconds on the clock that frames are stamped with. */
+  now: () => number;
+  /** Run `frame` on the next frame with that frame's time; returns its id. */
+  nextFrame: (frame: (time: number) => void) => number;
+  cancelFrame: (id: number) => void;
+  /** Run `fire` once after `ms`; returns its id. */
+  after: (ms: number, fire: () => void) => number;
+  /** Cancel an `after`; an unknown or missing id does nothing. */
+  cancel: (id: number | undefined) => void;
+};
+
+/** A key press, as far as the session cares about it. */
+export type KeyPress = { key: string; stopPropagation: () => void };
+
+/** Key presses that reach the session before anything else on the page. */
+export type KeySource = {
+  /** Start listening; returns the call that stops. */
+  listen: (onKey: (event: KeyPress) => void) => () => void;
+};
+
+/** What the session runs on, fixed for its lifetime: the playback store, time and keys. */
+export type SessionPorts = {
+  store: PlaybackStore;
+  clock: PlaybackClock;
+  keys: KeySource;
+};
 
 /** What the engine needs from React: the camera, reduced motion and the Trip plan. */
 export type SessionDeps = {
@@ -61,6 +87,7 @@ export type PlaybackSession = {
  * goes intro → playing → outro → idle; paused is `playing` with no frame loop running.
  */
 export function createPlaybackSession(
+  { store, clock, keys }: SessionPorts,
   initial: SessionDeps,
   onView: (view: SessionView | null) => void,
 ): PlaybackSession {
@@ -69,11 +96,15 @@ export function createPlaybackSession(
   let running = false;
   let raf = 0;
   let last = 0;
-  let lingerT: ReturnType<typeof setTimeout> | undefined;
-  let introT: ReturnType<typeof setTimeout> | undefined;
+  let lingerT: number | undefined;
+  let introT: number | undefined;
   /** The hour this engine last set; any other change comes from the slider. */
   let ownHour: number | null = null;
-  const store = usePlaybackStore;
+
+  /** A camera move that settles after `ms` even if MapLibre never reports its end. */
+  function settle(move: Promise<void>, ms: number): Promise<void> {
+    return Promise.race([move, new Promise<void>((resolve) => clock.after(ms, resolve))]);
+  }
 
   function sync() {
     const s = session;
@@ -99,15 +130,15 @@ export function createPlaybackSession(
   }
 
   function pause() {
-    cancelAnimationFrame(raf);
+    clock.cancelFrame(raf);
     if (!running) return;
     running = false;
     sync();
   }
 
   function clearTimers() {
-    clearTimeout(lingerT);
-    clearTimeout(introT);
+    clock.cancel(lingerT);
+    clock.cancel(introT);
   }
 
   function endSession({ restore = true }: { restore?: boolean } = {}) {
@@ -168,22 +199,22 @@ export function createPlaybackSession(
     follow(next);
     if (next >= s.end) {
       pause();
-      lingerT = setTimeout(() => {
+      lingerT = clock.after(LINGER_MS, () => {
         if (session === s && !running) endSession();
-      }, LINGER_MS);
+      });
       return;
     }
-    raf = requestAnimationFrame(loop);
+    raf = clock.nextFrame(loop);
   }
 
   function resume() {
     if (!session || running) return;
     if (store.getState().hour >= session.end) applyHour(0);
-    clearTimeout(lingerT);
+    clock.cancel(lingerT);
     store.getState().setPhase("playing");
     running = true;
-    last = performance.now();
-    raf = requestAnimationFrame(loop);
+    last = clock.now();
+    raf = clock.nextFrame(loop);
     sync();
   }
 
@@ -199,7 +230,7 @@ export function createPlaybackSession(
     sync();
 
     const go = () => {
-      clearTimeout(introT);
+      clock.cancel(introT);
       if (session === s && store.getState().phase === "intro") resume();
     };
     const cam = deps.camera;
@@ -227,7 +258,7 @@ export function createPlaybackSession(
       });
     }
     void intro.then(go);
-    introT = setTimeout(go, INTRO_FALLBACK_MS[mode]);
+    introT = clock.after(INTRO_FALLBACK_MS[mode], go);
   }
 
   /** The slider moved the hour: pause, keep the session, cut the intro short. */
@@ -243,9 +274,9 @@ export function createPlaybackSession(
     }
     if (state.hour === prev.hour || state.hour === ownHour) return;
     pause();
-    clearTimeout(lingerT);
+    clock.cancel(lingerT);
     if (state.phase === "intro") {
-      clearTimeout(introT);
+      clock.cancel(introT);
       void deps.camera.jumpTo({});
       store.getState().setPhase("playing");
     }
@@ -255,7 +286,7 @@ export function createPlaybackSession(
   }
 
   /** Esc ends a session, before anything else on the page reacts to it. */
-  function onKey(event: KeyboardEvent) {
+  function onKey(event: KeyPress) {
     if (event.key !== "Escape" || !session) return;
     event.stopPropagation();
     endSession();
@@ -285,11 +316,11 @@ export function createPlaybackSession(
     },
     attach() {
       const unsubscribe = store.subscribe(onStore);
-      window.addEventListener("keydown", onKey, { capture: true });
+      const unlisten = keys.listen(onKey);
       return () => {
         unsubscribe();
-        window.removeEventListener("keydown", onKey, { capture: true });
-        cancelAnimationFrame(raf);
+        unlisten();
+        clock.cancelFrame(raf);
         running = false;
         clearTimers();
       };

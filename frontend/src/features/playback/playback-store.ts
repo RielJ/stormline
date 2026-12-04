@@ -1,7 +1,7 @@
 // `node --test` imports this file (playback-store.test.ts): import values only from
 // packages or relative siblings with the `.ts` extension.
 import { useEffect } from "react";
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
 
 import { clampHour } from "./playback-hour.ts";
 
@@ -23,7 +23,7 @@ export type PlaybackState = {
   hour: number;
 };
 
-type PlaybackActions = {
+export type PlaybackActions = {
   /** Set the Slider hour; clamped to 0..48, fractions kept. */
   setHour: (hour: number) => void;
   /** Begin a playback: enters `intro` for the given mode and Route. */
@@ -37,19 +37,30 @@ type PlaybackActions = {
 
 const INITIAL: PlaybackState = { phase: "idle", mode: "all", routeId: null, hour: 0 };
 
+/** The playback store without its React hook: read, act on and subscribe to it. */
+export type PlaybackStore = Pick<
+  StoreApi<PlaybackState & PlaybackActions>,
+  "getState" | "subscribe"
+>;
+
+/** A fresh playback store, idle at hour 0. The app has one (`usePlaybackStore`); tests make their own. */
+export function createPlaybackStore() {
+  return create<PlaybackState & PlaybackActions>()((set) => ({
+    ...INITIAL,
+    setHour: (hour) => set({ hour: clampHour(hour) }),
+    start: (mode, routeId) => set({ phase: "intro", mode, routeId }),
+    setPhase: (phase) => set({ phase }),
+    stop: () => set({ phase: "idle", routeId: null }),
+    reset: () => set(INITIAL),
+  }));
+}
+
 /**
  * The Slider hour and playback state, shared by the Heatmap slider, the Heatmap layers
  * and (ticket 12) the Truck marker, Drive and Play all. Moving the hour only switches
  * what the map draws; it never fetches (ADR-0009).
  */
-export const usePlaybackStore = create<PlaybackState & PlaybackActions>()((set) => ({
-  ...INITIAL,
-  setHour: (hour) => set({ hour: clampHour(hour) }),
-  start: (mode, routeId) => set({ phase: "intro", mode, routeId }),
-  setPhase: (phase) => set({ phase }),
-  stop: () => set({ phase: "idle", routeId: null }),
-  reset: () => set(INITIAL),
-}));
+export const usePlaybackStore = createPlaybackStore();
 
 /** Back to idle at hour 0 whenever a new Trip plan arrives. */
 export function useResetPlaybackOn(planId: string | undefined): void {

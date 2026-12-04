@@ -8,7 +8,7 @@ from weather.schemas import HourlySeries
 
 
 class WeatherError(Exception):
-    """Every weather source failed. The Trip plan service then marks Checkpoints Unknown."""
+    """A weather source gave up. `weather.forecast` decides what that means for each use."""
 
 
 class WeatherProvider(Protocol):

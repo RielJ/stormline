@@ -77,13 +77,13 @@ def test_one_post_asks_for_mph_inch_and_unix_time_at_the_base_url():
 
 
 def test_the_base_url_comes_from_settings(settings):
-    from core.providers import heatmap_weather_provider
+    from weather.forecast import weather_source
 
     settings.WEATHER_PROVIDER = "live"
     settings.OPEN_METEO_BASE_URL = "https://proxy.example.test/"
     # The Heatmap's provider is Open-Meteo alone; Checkpoints wrap it with the NWS fallback
     # (test_failover_provider.py).
-    provider = heatmap_weather_provider("live")
+    provider = weather_source("heatmap", "live")
 
     assert isinstance(provider, OpenMeteoWeatherProvider)
     assert provider.base_url == "https://proxy.example.test"
@@ -542,12 +542,12 @@ def test_a_trip_plan_grades_checkpoints_from_the_live_provider():
 
 
 def test_live_wiring_only_the_heatmap_waits_out_a_minutely_limit(settings):
-    from core import providers
+    from weather.forecast import weather_source
     from weather.providers.failover import FailoverWeatherProvider
 
     settings.WEATHER_PROVIDER = "live"
-    heatmap = providers.heatmap_weather_provider()
-    checkpoints = providers.weather_provider()
+    heatmap = weather_source("heatmap")
+    checkpoints = weather_source("checkpoints")
 
     assert isinstance(heatmap, OpenMeteoWeatherProvider)
     assert heatmap.rate_limit_wait_s == MINUTELY_WAIT_S == 60

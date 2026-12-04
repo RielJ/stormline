@@ -7,7 +7,6 @@ import { Badge } from "@/shared/ui/badge";
 import { useCheckpointDrawer } from "@/features/checkpoints/checkpoint-drawer-store";
 import { worstCheckpointIndex } from "@/features/checkpoints/worst-checkpoint";
 import { dayClock, departureMs } from "@/features/playback/playback-format";
-import { usePlaybackStore } from "@/features/playback/playback-store";
 import { NoSafeRouteBanner } from "@/features/recommendation/no-safe-route-banner";
 import { RecommendationReason } from "@/features/recommendation/recommendation-reason";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
@@ -16,7 +15,7 @@ import { formatDuration, routeLabel } from "@/features/routes/route-format";
 import { useUnits } from "@/shared/units/units-store";
 import { RouteLetter } from "@/features/routes/route-letter";
 import { RouteSummary } from "@/features/routes/route-summary";
-import { useTripStore, useViewedRoute } from "@/features/trip-form/trip-store";
+import { routeFocusStore, useViewedRoute } from "@/features/routes/use-route-focus";
 
 type RecommendationCardProps = { plan: PlanResponse };
 
@@ -63,16 +62,12 @@ export function RecommendationCard({ plan }: RecommendationCardProps) {
 
 /** One button per Route (v6 `.v2-switcher`); ←/→ move between them. */
 function RouteSwitcher({ plan, shownId }: { plan: PlanResponse; shownId: string }) {
-  const setSelected = useTripStore((s) => s.setSelectedRouteId);
-  const setHovered = useTripStore((s) => s.setHoveredRouteId);
   const groupRef = useRef<HTMLDivElement>(null);
   const units = useUnits();
   const recId = plan.recommendation.route_id;
 
-  const select = (id: string) => {
-    if (usePlaybackStore.getState().phase !== "idle") return;
-    setSelected(id);
-  };
+  const hover = (routeId: string) => routeFocusStore.hover({ routeId, source: "switcher" });
+  const leave = () => routeFocusStore.leave("switcher");
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -93,7 +88,7 @@ function RouteSwitcher({ plan, shownId }: { plan: PlanResponse; shownId: string 
       className="grid gap-1 rounded-[10px] border bg-muted/60 p-[3px]"
       style={{ gridTemplateColumns: `repeat(${plan.routes.length}, minmax(0, 1fr))` }}
       onKeyDown={onKeyDown}
-      onMouseLeave={() => setHovered(null)}
+      onMouseLeave={leave}
     >
       {plan.routes.map((r, i) => {
         const worst = r.checkpoints[worstCheckpointIndex(r.checkpoints)]?.risk_level ?? "unknown";
@@ -106,10 +101,10 @@ function RouteSwitcher({ plan, shownId }: { plan: PlanResponse; shownId: string 
             aria-pressed={pressed}
             aria-label={`${routeLabel(i)}${r.id === recId ? ", recommended" : ""}, worst ${worstLabel}, ${formatDuration(r.total_time_s)}, ${units.distance(r.distance_mi)}`}
             className="flex h-[34px] items-center justify-center gap-1.5 min-w-0 rounded-[7px] px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-[inset_0_0_0_1px_var(--border)]"
-            onClick={() => select(r.id)}
-            onMouseEnter={() => setHovered(r.id)}
-            onFocus={() => setHovered(r.id)}
-            onBlur={() => setHovered(null)}
+            onClick={() => routeFocusStore.select(plan, r.id)}
+            onMouseEnter={() => hover(r.id)}
+            onFocus={() => hover(r.id)}
+            onBlur={leave}
           >
             <b className="text-base leading-none font-bold text-foreground">
               {String.fromCharCode(65 + i)}

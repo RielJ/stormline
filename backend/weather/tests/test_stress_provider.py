@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from django.test import override_settings
 
-from core.providers import heatmap_weather_provider, weather_provider
 from core.testing import use_providers, weather_fixture
 from routing.schemas import LatLon
+from weather.forecast import weather_source
 from weather.forecast_lookup import conditions_at
 from weather.providers.stress import (
     STORM,
@@ -146,8 +146,8 @@ def test_the_stress_scenario_ignores_the_live_setting_and_test_overrides():
     depart = datetime(2026, 12, 3, 14, 0, tzinfo=UTC)
 
     with use_providers(weather=weather_fixture()):
-        stress = weather_provider("stress", depart)
-        heatmap = heatmap_weather_provider("stress", depart)
+        stress = weather_source("checkpoints", "stress", depart)
+        heatmap = weather_source("heatmap", "stress", depart)
 
     assert isinstance(stress, StressWeatherProvider)
     assert isinstance(heatmap, StressWeatherProvider)
@@ -156,4 +156,4 @@ def test_the_stress_scenario_ignores_the_live_setting_and_test_overrides():
 
 def test_the_stress_scenario_needs_the_departure():
     with pytest.raises(ValueError, match="Departure"):
-        weather_provider("stress")
+        weather_source("checkpoints", "stress")

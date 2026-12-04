@@ -1,5 +1,6 @@
 import { useMapPickStore } from "@/features/map-pick/map-pick-store";
 import { usePlaybackStore } from "@/features/playback/playback-store";
+import { routeFocusStore } from "@/features/routes/use-route-focus";
 import { DEFAULT_TRIP, useTripStore } from "@/features/trip-form/trip-store";
 
 /**
@@ -11,8 +12,8 @@ export function resetTrip(): void {
   useMapPickStore.getState().stop();
   const trip = useTripStore.getState();
   trip.setTrip(DEFAULT_TRIP);
-  trip.setHoveredRouteId(null);
-  trip.setSelectedRouteId(null);
+  routeFocusStore.clearSelection();
+  routeFocusStore.dropHover();
   const { pathname, hash } = window.location;
   window.history.replaceState(window.history.state, "", `${pathname}${hash}`);
 }
