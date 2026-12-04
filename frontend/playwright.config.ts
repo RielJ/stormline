@@ -7,10 +7,25 @@ import { E2E_API_PORT, E2E_WEB_PORT } from "./e2e/ports";
  * backend/e2e/serve.py (fixture providers, clock at the recorded time) and the Vite dev
  * server proxying /api to it. Tests pin the browser clock to match (e2e/support/trip.ts).
  */
+
+/**
+ * Headless Chromium draws WebGL on the CPU (SwiftShader) unless told to use the GPU, and
+ * every test here renders MapLibre. On an M4 the switch to Metal took the suite from
+ * 153 s to 16 s and the summed test time from 692 s to 66 s. Linux runners have no GPU,
+ * so they keep SwiftShader. e2e/gpu.spec.ts fails if Metal is lost. E2E_GPU=0 opts out.
+ */
+const GPU_ARGS =
+  process.platform === "darwin" && process.env.E2E_GPU !== "0"
+    ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+    : ["--enable-unsafe-swiftshader"];
+
 export default defineConfig({
   testDir: "./e2e",
-  // The map flows draw with software WebGL: they take 20–30 s even on a quiet machine.
-  timeout: 60_000,
+  // Measured on the full suite with the GPU: 4 workers finish as fast as 5 (16 s) and use a
+  // quarter less CPU; 8 is slower. More workers only fight over the GPU and the cores.
+  workers: process.env.CI ? 2 : 4,
+  // The slowest test takes ~7 s on the GPU. Software WebGL on CI needs far more.
+  timeout: process.env.CI ? 90_000 : 30_000,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
@@ -22,7 +37,11 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 800 },
+        launchOptions: { args: GPU_ARGS },
+      },
     },
   ],
   webServer: [

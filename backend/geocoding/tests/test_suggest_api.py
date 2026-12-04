@@ -184,3 +184,16 @@ def test_fixture_mode_replays_the_recordings_through_the_failover(client):
     with use_providers():
         body = get(client, "Woodridge").json()
     assert body[0]["label"] == "Woodridge, IL"
+
+
+def test_rate_limit_reads_the_limit_per_call(client, monkeypatch):
+    # The E2E launcher (e2e/serve.py) raises LIMIT after import so Playwright's many
+    # requests from 127.0.0.1 are never throttled; that only works if it is read per call.
+    monkeypatch.setattr("geocoding.rate_limit.LIMIT", 2)
+    with (
+        use_providers(geocode=FakeProvider("photon")),
+        time_machine.travel("2026-12-03T12:00:05Z", tick=False),
+    ):
+        codes = [get(client, "woodridge", ip="198.51.100.4").status_code for _ in range(3)]
+
+    assert codes == [200, 200, 429]

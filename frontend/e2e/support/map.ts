@@ -18,12 +18,34 @@ function mercator([lon, lat]: LonLat): Point {
 type Project = (position: LonLat) => Point;
 
 /**
+ * Resolves once two screenshots of the map 250 ms apart are identical. The camera eases to the
+ * Routes over FIT_DURATION_MS; on a busy machine the ease starts late and runs long, and a
+ * point projected for the final frame lands somewhere else until it ends.
+ */
+export async function mapSettled(page: Page): Promise<void> {
+  const map = page.locator(".maplibregl-map");
+  let previous: Buffer | undefined;
+  await expect
+    .poll(
+      async () => {
+        const shot = await map.screenshot({ animations: "allow" });
+        const same = previous?.equals(shot) ?? false;
+        previous = shot;
+        return same;
+      },
+      { timeout: 15_000, intervals: [250] },
+    )
+    .toBe(true);
+}
+
+/**
  * Where positions land on the page once the map has framed `plan`. MapLibre's fitBounds
  * centres the box's Mercator midpoint in the map less the padding (the layout's idle pad,
  * which keeps the cards and the dock clear) and picks the zoom at which the box fills that
  * area, so the camera follows from the Routes and the map's size alone.
  */
 export async function projector(page: Page, plan: PlanResponse): Promise<Project> {
+  await mapSettled(page);
   const box = await page.locator(".maplibregl-map").boundingBox();
   const viewport = page.viewportSize();
   if (!box || !viewport) throw new Error("The map is not on the page");

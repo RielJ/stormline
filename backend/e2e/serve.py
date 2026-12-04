@@ -38,6 +38,11 @@ def main(argv: list[str]) -> None:
 
     django.setup()
     from core.testing import RECORDED_NOW
+    from geocoding import rate_limit
+
+    # Every Playwright worker calls from 127.0.0.1, so the per-IP limit would throttle
+    # the suite itself: a fast run plans more than 60 trips a minute.
+    rate_limit.LIMIT = 1_000_000
 
     with time_machine.travel(RECORDED_NOW, tick=True):
         # No autoreload: the reloader would restart the server in a child process,

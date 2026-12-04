@@ -22,10 +22,12 @@ def client_ip(request: HttpRequest) -> str:
     return str(request.META.get("REMOTE_ADDR") or "unknown")
 
 
-async def check_rate_limit(
-    ip: str, *, scope: str = "geocode", limit: int = LIMIT, window_s: int = WINDOW_S
-) -> None:
-    """Count one request for `ip`; raise ApiError 429 once the window's limit is passed."""
+async def check_rate_limit(ip: str, *, scope: str = "geocode") -> None:
+    """Count one request for `ip`; raise ApiError 429 once the window's limit is passed.
+
+    LIMIT and WINDOW_S are read per call, so the E2E launcher can raise them.
+    """
+    limit, window_s = LIMIT, WINDOW_S
     window = int(time.time() // window_s)
     key = f"ratelimit:{scope}:{ip}:{window}"
     # add() is a no-op when the key exists, so concurrent first requests share one counter.
