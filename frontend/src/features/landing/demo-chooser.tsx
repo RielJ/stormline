@@ -14,8 +14,13 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import { DEMO_PRESETS, type DemoPreset } from "@/features/trip-form/demo-presets";
+import {
+  DEMO_PRESETS,
+  type DemoPreset,
+  type DemoPresetId,
+} from "@/features/trip-form/demo-presets";
 import { useTripStore } from "@/features/trip-form/trip-store";
+import { demoReplay } from "@/features/demo-replay/demo-replay";
 import {
   closeDemoChooser,
   enterPlanner,
@@ -34,12 +39,12 @@ function runButtons(list: HTMLElement | null): HTMLElement[] {
 }
 
 /**
- * Run demo: the chooser closes, the landing leaves for the planner and the preset is
- * planned once, departing at the origin's next full hour (`runDemo`).
+ * Run demo: the chooser closes, the landing leaves for the planner and the preset's
+ * recorded Trip replays, with its recorded departure (`runDemo`). No API call.
  */
-function runDemo(preset: DemoPreset): void {
+function runDemo(preset: DemoPreset & { id: DemoPresetId }): void {
   enterPlanner({ exit: "demo" });
-  useTripStore.getState().runDemo(preset);
+  useTripStore.getState().runDemo({ id: preset.id, request: demoReplay(preset.id).request });
 }
 
 /**

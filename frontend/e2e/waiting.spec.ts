@@ -11,6 +11,7 @@ import {
   tripEditor,
   gotoWoodridgeDenver,
 } from "./support/app";
+import { DEMO_REPLAY_FILES, FIRST_DEMO, recordReplayFetches } from "./support/demo";
 
 /** Places the search mock knows, by the text typed into a field. */
 const PLACES: Record<string, { label: string; lat: number; lon: number }> = {
@@ -263,12 +264,12 @@ test.describe("Waiting card", () => {
     await expect(routeSwitcher(page)).toHaveCount(3);
   });
 
-  test("Run demo holds POST /api/plan behind the same Waiting card, with both endpoint pins and no Route", async ({
+  test("Run demo holds its recording behind the same Waiting card, with both endpoint pins and no Route", async ({
     page,
   }) => {
-    const plans = recordPlans(page);
+    const replays = recordReplayFetches(page);
     const { held, release } = gate();
-    await page.route("**/api/plan", async (route) => {
+    await page.route(DEMO_REPLAY_FILES, async (route) => {
       await held;
       await route.continue();
     });
@@ -280,7 +281,7 @@ test.describe("Waiting card", () => {
       .first()
       .press("Enter");
 
-    await expect.poll(() => plans.length).toBe(1);
+    await expect.poll(() => replays.length).toBe(1);
     await expect(waitingCard(page)).toContainText("Preparing your Trip plan…");
     await expect(revealPhase(page)).toHaveAttribute("data-reveal-phase", "waiting");
     await expect(page.getByTestId("endpoint-pin-origin")).toBeVisible();
@@ -288,13 +289,13 @@ test.describe("Waiting card", () => {
     await expectNoPlanShown(page);
     // The demo banner enters with the cards, not with the Waiting card.
     await expect(
-      page.getByRole("status").filter({ hasText: "Demo Trip · Current forecast" }),
+      page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" }),
     ).toHaveCount(0);
 
     release();
-    await expect(routeSwitcher(page)).toHaveCount(3);
+    await expect(routeSwitcher(page)).toHaveCount(FIRST_DEMO.plan.routes.length);
     await expect(page.getByTestId("endpoint-pin-origin")).toHaveCount(0);
-    expect(plans).toHaveLength(1);
+    expect(replays).toHaveLength(1);
   });
 
   test("the waking server shows in the same Waiting card until GET /api/health answers", async ({

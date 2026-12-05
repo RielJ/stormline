@@ -4,6 +4,7 @@ import type { PlanRequest } from "@/shared/api/types";
 import { shareUrl } from "@/features/share-trip/share-url";
 import { recordRequests } from "./support/ambient";
 import { gotoWoodridgeDenver, nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
+import { nextDemoPlan } from "./support/demo";
 
 function shareButton(page: Page) {
   return page.getByRole("button", { name: "Share Trip", exact: true, includeHidden: true });
@@ -116,14 +117,14 @@ test.describe("Share Trip", () => {
   test("a demo has no Share Trip", async ({ page }) => {
     await openApp(page, { enter: "landing" });
     await page.getByRole("button", { name: "Demo Trips", exact: true }).press("Enter");
-    const planned = nextPlan(page);
+    const planned = nextDemoPlan(page);
     await page
       .getByRole("dialog", { name: "Demo Trips" })
       .getByRole("button", { name: "Run demo" })
       .first()
       .press("Enter");
-    await planned;
-    await expect(routeSwitcher(page)).toHaveCount(3);
+    const plan = await planned;
+    await expect(routeSwitcher(page)).toHaveCount(plan.routes.length);
     await expect(page.getByRole("status").filter({ hasText: "Demo Trip" })).toBeVisible();
     await expect(shareButton(page)).toHaveCount(0);
     await expect(page.getByText("Anyone with the link")).toHaveCount(0);

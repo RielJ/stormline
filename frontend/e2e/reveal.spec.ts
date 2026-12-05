@@ -33,7 +33,7 @@ function recommendation(page: Page) {
 }
 
 function banner(page: Page) {
-  return page.getByRole("status").filter({ hasText: "Demo Trip · Current forecast" });
+  return page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" });
 }
 
 /** A button by name, also when it is hidden or inert: for "is not shown" checks. */

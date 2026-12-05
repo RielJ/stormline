@@ -13,7 +13,8 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "record:demos": "node --import ./scripts/register-alias.mjs scripts/record-demos.ts"
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.2",

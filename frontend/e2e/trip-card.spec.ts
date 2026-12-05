@@ -11,6 +11,7 @@ import {
   tripEditor,
   gotoWoodridgeDenver,
 } from "./support/app";
+import { FIRST_DEMO, recordBackendRequests } from "./support/demo";
 
 /** The read-only Trip card (the left region), or the phone sheet's Trip part. */
 function tripCard(page: Page) {
@@ -32,7 +33,7 @@ function shareButton(page: Page) {
 }
 
 function banner(page: Page) {
-  return page.getByRole("status").filter({ hasText: "Demo Trip · Current forecast" });
+  return page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" });
 }
 
 function recommendedRoute(page: Page) {
@@ -354,7 +355,7 @@ test.describe("Flow 1 demo", () => {
       .first()
       .press("Enter");
     await expect(banner(page)).toBeVisible();
-    await expect(routeSwitcher(page)).toHaveCount(3);
+    await expect(routeSwitcher(page)).toHaveCount(FIRST_DEMO.plan.routes.length);
     await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "done");
   }
 
@@ -369,7 +370,7 @@ test.describe("Flow 1 demo", () => {
     await expect(tripCard(page).getByRole("heading")).toHaveText("Woodridge → Denver");
     // The banner leads the right column, above the Route decision.
     const right = page.getByTestId("planned-right");
-    await expect(right.getByRole("status").first()).toContainText("Demo Trip · Current forecast");
+    await expect(right.getByRole("status").first()).toContainText("Demo Trip · Recorded forecast");
     const bannerBox = await banner(page).boundingBox();
     const decisionBox = await recommendedRoute(page).boundingBox();
     if (!bannerBox || !decisionBox) throw new Error("No banner or Route decision box");
@@ -379,11 +380,8 @@ test.describe("Flow 1 demo", () => {
   test("Flow 1 step 13 comparison, Checkpoints, the Heatmap and playback work while every edit, share and history action is unavailable", async ({
     page,
   }) => {
-    const heatmap = page.waitForResponse((r) =>
-      new URL(r.url()).pathname.startsWith("/api/heatmap/"),
-    );
+    const backend = recordBackendRequests(page);
     await openDemo(page);
-    const plans = recordPlans(page);
 
     for (const name of [
       "Edit Trip",
@@ -412,8 +410,7 @@ test.describe("Flow 1 demo", () => {
     await page.keyboard.press("Escape");
     await expect(detail).toBeHidden();
 
-    // The Heatmap loads.
-    expect((await heatmap).ok()).toBe(true);
+    // The Heatmap is the recorded one: it loads with no request.
     await expect(page.getByRole("status", { name: "Loading Heatmap" })).toHaveCount(0);
 
     // Playback: Play all runs and exits.
@@ -425,8 +422,8 @@ test.describe("Flow 1 demo", () => {
     await status.getByRole("button", { name: "Exit playback" }).press("Enter");
     await expect(status).toHaveCount(0, { timeout: 15_000 });
 
-    // No planning, and no Recent trip.
-    expect(plans).toHaveLength(0);
+    // No backend request at all (no plan, Heatmap or weather), and no Recent trip.
+    expect(backend).toEqual([]);
     const stored = await page.evaluate(() => JSON.stringify(window.localStorage));
     expect(stored).not.toContain("Denver");
   });

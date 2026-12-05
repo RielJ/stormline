@@ -99,6 +99,10 @@ export function ForecastPill({
             <p className="text-xs text-pretty text-muted-foreground">
               No forecast reached this Trip&apos;s Checkpoints, so every Checkpoint is Unknown.
             </p>
+          ) : demo ? (
+            <p className="text-xs text-pretty text-muted-foreground">
+              A demo replays a recorded forecast, so it never updates.
+            </p>
           ) : summary.kind === "replay" ? (
             <p className="text-xs text-pretty text-muted-foreground">
               This Trip departs in the past, so its weather is model analysis (near-actual), not a

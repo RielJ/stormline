@@ -117,7 +117,7 @@ test("saved time reads as a relative phrase", () => {
   assert.equal(savedAgo(now - 86_400_000, now), "yesterday");
 });
 
-function submission(demo: boolean): Submission {
+function submission(demo: Submission["demo"]): Submission {
   return {
     id: 1,
     demo,
@@ -136,7 +136,7 @@ function submission(demo: boolean): Submission {
 
 test("a user submission records at once, unfinished, in the zone it is given", () => {
   const entry = recentTripFor({
-    submitted: submission(false),
+    submitted: submission(null),
     timeZone: "America/Chicago",
     now: 5,
   });
@@ -148,7 +148,10 @@ test("a user submission records at once, unfinished, in the zone it is given", (
 });
 
 test("a demo session never records", () => {
-  assert.equal(recentTripFor({ submitted: submission(true), timeZone: "UTC", now: 5 }), null);
+  assert.equal(
+    recentTripFor({ submitted: submission("woodridge-denver"), timeZone: "UTC", now: 5 }),
+    null,
+  );
 });
 
 test("a plan marks it planned, an error failed, and neither leaves it as it is", () => {

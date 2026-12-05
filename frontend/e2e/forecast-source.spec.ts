@@ -17,6 +17,7 @@ import {
   shifted,
   updateForecastButton,
 } from "./support/forecast-source";
+import { FIRST_DEMO, recordBackendRequests } from "./support/demo";
 
 const MINUTE_MS = 60_000;
 
@@ -113,23 +114,19 @@ test.describe("forecast source pill", () => {
   });
 
   test("a demo never offers Update forecast, even past stale_at", async ({ page }) => {
-    const { sent, plans } = await routePlans(page, {
-      first: async (plan) => {
-        await page.clock.setFixedTime(shifted(staleAtOf(plan.forecast.stale_at), MINUTE_MS));
-        return plan;
-      },
-    });
+    // The recording's forecast is stale by the time anyone runs it.
+    await page.clock.setFixedTime(shifted(staleAtOf(FIRST_DEMO.plan.forecast.stale_at), MINUTE_MS));
+    const backend = recordBackendRequests(page);
     await runDemoByKeyboard(page);
-    await firstPlan(plans);
     await expect(
-      page.getByRole("status").filter({ hasText: "Demo Trip · Current forecast" }),
+      page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" }),
     ).toBeVisible();
-    // Stale, as the pill says, yet nothing to update in a demo.
-    await expect(pillToggle(page)).toContainText("out of date");
+    // Stale, yet nothing to update in a replayed demo: the pill says it is a recording.
     await expandPill(page);
-    await expect(forecastPill(page)).toContainText("This forecast is out of date.");
+    await expect(forecastPill(page)).toContainText("A demo replays a recorded forecast");
+    await expect(forecastPill(page)).not.toContainText("This forecast is out of date.");
     await expect(updateForecastButton(page)).toHaveCount(0);
-    expect(sent).toHaveLength(1);
+    expect(backend).toEqual([]);
   });
 
   test("with no forecast data the pill says weather is unavailable and offers no update", async ({

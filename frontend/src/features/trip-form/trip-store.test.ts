@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
+import type { PlanRequest } from "@/shared/api/types";
+
 import { DEFAULT_TRIP, planRequestOf, useTripStore, type TripInputs } from "./trip-store.ts";
 
 const WOODRIDGE = { label: "Woodridge, IL", lat: 41.747, lon: -88.0503 };
@@ -39,7 +41,7 @@ test("filling the Trip submits nothing until planTrip", () => {
   const first = store().submitted;
   assert.ok(first);
   assert.deepEqual(first.request, planRequestOf(store()));
-  assert.equal(first.demo, false);
+  assert.equal(first.demo, null);
 
   // A later field edit changes the committed Trip, not the submitted snapshot.
   store().setTrip({ loadLb: 30_000 });
@@ -200,31 +202,37 @@ test("Reset clears the Trip, every submission and the draft, and asks for Descri
   assert.equal(store().requestedMode, null);
 });
 
-test("runDemo departs at the origin's next full local hour and submits once as a demo", () => {
+/** A recorded demo request: its departure is the recorded one, not the next full hour. */
+const DEMO_REQUEST: PlanRequest = {
+  origin: WOODRIDGE,
+  destination: DENVER,
+  departure_local: "2026-12-01T17:00",
+  load_lb: 38_000,
+  interval_mi: 50,
+  hos: true,
+  hos_driven_h: 0,
+  hos_since_break_h: 0,
+};
+
+test("runDemo commits the recorded request as is and submits it once as that demo", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  // 13:20 UTC is 07:20 in Chicago (CST, UTC-6).
   vi.setSystemTime(new Date("2026-12-03T13:20:00Z"));
 
-  store().runDemo({
-    origin: WOODRIDGE,
-    destination: DENVER,
-    timeZone: "America/Chicago",
-    loadLb: 38_000,
-  });
+  store().runDemo({ id: "woodridge-denver", request: DEMO_REQUEST });
 
   const submitted = store().submitted;
   assert.ok(submitted);
-  assert.equal(submitted.demo, true);
-  assert.equal(submitted.request.departure_local, "2026-12-03T08:00");
-  assert.equal(submitted.request.load_lb, 38_000);
+  assert.equal(submitted.demo, "woodridge-denver");
+  assert.deepEqual(submitted.request, DEMO_REQUEST);
   assert.equal("demo" in submitted.request, false);
-  assert.equal(store().departureLocal, "2026-12-03T08:00");
+  assert.equal(store().departureLocal, "2026-12-01T17:00");
+  assert.equal(store().loadLb, 38_000);
 });
 
 test("a re-plan of a demo stays a demo; planning a user Trip is not one", () => {
-  store().runDemo({ origin: WOODRIDGE, destination: DENVER, timeZone: "UTC", loadLb: 1 });
+  store().runDemo({ id: "chicago-dallas", request: DEMO_REQUEST });
   store().replanTrip();
-  assert.equal(store().submitted?.demo, true);
+  assert.equal(store().submitted?.demo, "chicago-dallas");
   store().planTrip();
-  assert.equal(store().submitted?.demo, false);
+  assert.equal(store().submitted?.demo, null);
 });

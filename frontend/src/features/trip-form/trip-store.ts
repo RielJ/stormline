@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 import type { IntervalMi, Place, PlanRequest } from "@/shared/api/types";
-import { nextHourLocal } from "@/shared/lib/local-time";
+import type { DemoPresetId } from "@/features/trip-form/demo-presets";
 
 /**
  * The committed Trip: the values the planner shows and the URL encodes (`url-sync.ts`).
@@ -34,8 +34,11 @@ export type Submission = {
   /** Unique per planning action. */
   readonly id: number;
   readonly request: PlanRequest;
-  /** A Run demo session. Frontend only: it never reaches the plan or weather API. */
-  readonly demo: boolean;
+  /**
+   * The Demo preset a Run demo session replays, or null for the user's own Trip. A demo
+   * replays its recording (features/demo-replay) and never reaches the plan or weather API.
+   */
+  readonly demo: DemoPresetId | null;
 };
 
 /** What a new editor draft starts from: the submitted Trip, or nothing but the defaults. */
@@ -43,15 +46,6 @@ export type DraftPrefill = "submitted" | "empty";
 
 /** The editor mode a page action asks for; 04a opens the editor in it, then clears it. */
 export type RequestedMode = "describe";
-
-/** A Trip that `runDemo` plans: a Demo preset's places, zone and Load weight. */
-export type DemoTrip = {
-  origin: Place;
-  destination: Place;
-  /** The origin's IANA time zone: the demo departs at its next full hour. */
-  timeZone: string;
-  loadLb: number;
-};
 
 type TripSession = {
   /** The latest explicit planning action's snapshot; null before any (and after Reset). */
@@ -83,8 +77,8 @@ type TripActions = {
    * one new request goes out (Update forecast). Without a submission it plans the committed Trip.
    */
   replanTrip: () => boolean;
-  /** Commits a demo Trip departing at the origin's next full hour and submits it once. */
-  runDemo: (trip: DemoTrip) => void;
+  /** Commits a Demo preset's recorded request (its recorded departure too) and submits it once. */
+  runDemo: (demo: { id: DemoPresetId; request: PlanRequest }) => void;
   /** The plan query reports that this submission's Trip plan arrived. */
   markPlanned: (id: number) => void;
   /** Restores the previous successful submission and its Trip plan after a failed re-plan. */
@@ -168,7 +162,7 @@ let lastSubmissionId = 0;
 
 export const useTripStore = create<TripState & TripActions>()((set, get) => {
   /** A new snapshot of `request`; the planned one it replaces becomes the recovery copy. */
-  const submit = ({ request, demo }: { request: PlanRequest; demo: boolean }) => {
+  const submit = ({ request, demo }: { request: PlanRequest; demo: DemoPresetId | null }) => {
     const { submitted, plannedId, previous } = get();
     lastSubmissionId += 1;
     set({
@@ -186,7 +180,7 @@ export const useTripStore = create<TripState & TripActions>()((set, get) => {
     planTrip: () => {
       const request = planRequestOf(get());
       if (!request) return false;
-      submit({ request, demo: false });
+      submit({ request, demo: null });
       return true;
     },
     replanTrip: () => {
@@ -195,18 +189,9 @@ export const useTripStore = create<TripState & TripActions>()((set, get) => {
       submit({ request: submitted.request, demo: submitted.demo });
       return true;
     },
-    runDemo: (trip) => {
-      const inputs: TripInputs = {
-        ...DEFAULT_TRIP,
-        origin: trip.origin,
-        destination: trip.destination,
-        departureLocal: nextHourLocal(trip.timeZone),
-        loadLb: trip.loadLb,
-      };
-      const request = planRequestOf(inputs);
-      if (!request) return;
-      set(inputs);
-      submit({ request, demo: true });
+    runDemo: ({ id, request }) => {
+      set(tripOfRequest(request));
+      submit({ request, demo: id });
     },
     markPlanned: (id) => {
       if (get().submitted?.id !== id) return;
@@ -245,7 +230,7 @@ export const useTripStore = create<TripState & TripActions>()((set, get) => {
       const request = planRequestOf(draft);
       if (!request) return false;
       set(draft);
-      submit({ request, demo: false });
+      submit({ request, demo: null });
       return true;
     },
     resetSession: () => set({ ...DEFAULT_TRIP, ...EMPTY_SESSION, requestedMode: "describe" }),

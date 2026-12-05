@@ -1,7 +1,8 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { recordRequests } from "./support/ambient";
-import { nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
+import { openApp, routeSwitcher, tripEditor } from "./support/app";
+import { FIRST_DEMO, nextDemoPlan, recordBackendRequests } from "./support/demo";
 
 /** Every Risk level's name; the landing shows none of them as a label. */
 const RISK_NAMES = ["Low", "Moderate", "High", "Severe", "No Travel", "Unknown"];
@@ -138,30 +139,26 @@ test.describe("landing", () => {
     expect(requests.unexpected()).toEqual([]);
   });
 
-  test("Flow 1 step 11 Run demo plans the preset once, at the next full hour", async ({ page }) => {
-    const plans: Request[] = [];
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname === "/api/plan" && request.method() === "POST") {
-        plans.push(request);
-      }
-    });
+  test("Flow 1 step 11 Run demo replays the preset's recording, with no API call", async ({
+    page,
+  }) => {
     await openLanding(page);
+    const backend = recordBackendRequests(page);
     await demoTrips(page).press("Enter");
-    const planned = nextPlan(page);
+    const planned = nextDemoPlan(page);
     await runDemoButtons(page).first().press("Enter");
     await planned;
 
     await expect(chooser(page)).toHaveCount(0);
     await expect(hero(page)).toHaveCount(0);
-    await expect(routeSwitcher(page).first()).toHaveAccessibleName(/^Route A, recommended\b/);
-    expect(plans).toHaveLength(1);
-    const body = plans[0]?.postDataJSON();
-    expect(Object.keys(body).toSorted()).toEqual(TRIP_KEYS);
-    // BROWSER_NOW is 07:30 in Chicago, the origin's zone: the next full hour is 08:00.
-    expect(body).toMatchObject({
+    await expect(routeSwitcher(page)).toHaveCount(FIRST_DEMO.plan.routes.length);
+    await expect(routeSwitcher(page).first()).toHaveAccessibleName(/^Route A, /);
+    expect(backend).toEqual([]);
+    // The recorded request is the preset's Trip, with its recorded departure.
+    expect(Object.keys(FIRST_DEMO.request).toSorted()).toEqual(TRIP_KEYS);
+    expect(FIRST_DEMO.request).toMatchObject({
       origin: { label: "Woodridge, IL" },
       destination: { label: "Denver, CO" },
-      departure_local: "2026-12-03T08:00",
       load_lb: 42_000,
     });
   });

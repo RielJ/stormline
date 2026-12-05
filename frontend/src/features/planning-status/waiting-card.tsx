@@ -17,6 +17,7 @@ import {
   waitingStep,
 } from "@/features/planning-status/waiting-sequences";
 import { useRevealStore, type WaitingKind } from "@/features/reveal/reveal-store";
+import { useDemoActive } from "@/features/demo-session/demo-session";
 
 /** What the stage shows: the Waiting card, the failure card, or nothing. */
 type StageContent = { kind: "waiting"; waking: boolean } | { kind: "failure" } | null;
@@ -34,7 +35,9 @@ export function PlanningStatusStage({ failure }: { failure: ReactNode }) {
   const waitingPhase = useRevealStore((s) => s.phase === "waiting");
   const kind = useRevealStore((s) => s.waitingKind);
   const reducedMotion = usePrefersReducedMotion();
-  const waking = !health.isSuccess;
+  // A demo replays a recording and needs no server, so it never waits for one to wake.
+  const demo = useDemoActive();
+  const waking = !health.isSuccess && !demo;
 
   const content: StageContent =
     waitingPhase || waking ? { kind: "waiting", waking } : failure ? { kind: "failure" } : null;
@@ -107,7 +110,7 @@ export function WaitingCard({ waking }: { waking: boolean }) {
   const startedAt = useRevealStore((s) => s.waitStartedAt);
   const waitingPhase = useRevealStore((s) => s.phase === "waiting");
 
-  if (health.isError) {
+  if (waking && health.isError) {
     return (
       <div role="alert" className="flex flex-col items-center gap-3 text-center">
         <ServerCrash aria-hidden className="size-7 text-muted-foreground" />

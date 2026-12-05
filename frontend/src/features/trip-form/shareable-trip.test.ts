@@ -12,7 +12,7 @@ const TRIP: TripInputs = {
   loadLb: 42_000,
 };
 
-function submission(demo = false): Submission {
+function submission(demo: Submission["demo"] = null): Submission {
   const request = planRequestOf(TRIP);
   if (!request) throw new Error("TRIP is incomplete");
   return { id: 1, request, demo };
@@ -34,7 +34,7 @@ test("nothing is shareable before a submission", () => {
 });
 
 test("a demo session is never shareable", () => {
-  assert.equal(shareableTrip({ ...PLANNED, submitted: submission(true) }), null);
+  assert.equal(shareableTrip({ ...PLANNED, submitted: submission("woodridge-denver") }), null);
 });
 
 test("an open editor draft hides sharing", () => {

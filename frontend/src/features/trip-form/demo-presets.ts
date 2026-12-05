@@ -48,3 +48,5 @@ export const DEMO_PRESETS = [
     loadLb: 20_000,
   },
 ] as const satisfies readonly DemoPreset[];
+
+export type DemoPresetId = (typeof DEMO_PRESETS)[number]["id"];

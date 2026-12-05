@@ -1,8 +1,10 @@
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { apiPost } from "@/shared/api/client";
 import { usePlanQuery } from "@/shared/api/plan-query";
 import type { PlanRequest, PlanResponse } from "@/shared/api/types";
+import { replayDemoPlan } from "@/features/demo-replay/demo-replay";
 import { shareableTrip } from "@/features/trip-form/shareable-trip";
 import { committedTrip, useTripStore, type Submission } from "@/features/trip-form/trip-store";
 
@@ -32,10 +34,16 @@ export function planStatus({
   return query.hasPlan ? "planned" : "planning";
 }
 
+/** A demo replays its recorded Trip plan; the user's own Trip asks POST /api/plan. */
+function fetchSubmittedPlan(submission: Submission, signal: AbortSignal): Promise<PlanResponse> {
+  if (submission.demo) return replayDemoPlan(submission.demo, signal);
+  return apiPost("/api/plan", submission.request, signal);
+}
+
 /** The submitted snapshot and its plan query (several callers share one request). */
 export function useSubmittedPlan() {
   const submitted = useTripStore((s) => s.submitted);
-  const query = usePlanQuery(submitted);
+  const query = usePlanQuery(submitted, fetchSubmittedPlan);
   return { submitted, query };
 }
 

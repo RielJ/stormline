@@ -4,17 +4,17 @@ import { resetTrip } from "@/features/trip-form/reset-trip";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
 /**
- * A demo session runs while the submitted Trip came from Run demo (03's `Submission.demo`,
- * a frontend-only flag that never reaches the plan or weather API). It is read-only: no
+ * A demo session runs while the submitted Trip came from Run demo (03's `Submission.demo`:
+ * the Demo preset it replays, with no plan or weather API call). It is read-only: no
  * editor, Re-plan, Update forecast, Share Trip or Recent trip entry.
  */
 export function isDemoActive(): boolean {
-  return useTripStore.getState().submitted?.demo === true;
+  return Boolean(useTripStore.getState().submitted?.demo);
 }
 
 /** True while a demo session runs. */
 export function useDemoActive(): boolean {
-  return useTripStore((s) => s.submitted?.demo === true);
+  return useTripStore((s) => Boolean(s.submitted?.demo));
 }
 
 /**

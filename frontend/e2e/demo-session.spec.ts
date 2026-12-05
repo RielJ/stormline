@@ -1,12 +1,20 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { openApp, routeSwitcher, tripEditor } from "./support/app";
+import {
+  DEMO_REPLAY_FILES,
+  FIRST_DEMO,
+  recordBackendRequests,
+  recordReplayFetches,
+} from "./support/demo";
+
+const DEMO_ROUTES = FIRST_DEMO.plan.routes.length;
 
 // @cross-browser tests drive controls by keyboard: Playwright WebKit on macOS 26 sends mouse
 // clicks to the wrong place.
 
 function banner(page: Page) {
-  return page.getByRole("status").filter({ hasText: "Demo Trip · Current forecast" });
+  return page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" });
 }
 
 function tripCard(page: Page) {
@@ -37,30 +45,29 @@ async function openDemo(page: Page): Promise<void> {
   await openApp(page, { enter: "landing" });
   await runDemo(page);
   await expect(banner(page)).toBeVisible();
-  await expect(routeSwitcher(page)).toHaveCount(3);
+  await expect(routeSwitcher(page)).toHaveCount(DEMO_ROUTES);
 }
 
 test.describe("demo session", () => {
   test(
-    "Flow 1 step 10 a demo waits at the next full hour with no Route or banner, then shows both",
+    "Flow 1 step 10 a demo replays its recording behind the Waiting card, with no API call",
     { tag: "@cross-browser" },
     async ({ page }) => {
       let release = () => {};
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const plans: Request[] = [];
-      await page.route("**/api/plan", async (route) => {
-        plans.push(route.request());
+      await page.route(DEMO_REPLAY_FILES, async (route) => {
         await held;
         await route.continue();
       });
       await openApp(page, { enter: "landing" });
+      const backend = recordBackendRequests(page);
+      const replays = recordReplayFetches(page);
       await runDemo(page);
 
-      // Held: the Trip departs at the next full hour; nothing of its Trip plan shows yet.
-      await expect.poll(() => plans.length).toBe(1);
-      expect(plans[0]?.postDataJSON()).toMatchObject({ departure_local: "2026-12-03T08:00" });
+      // Held: the recording is loading; nothing of its Trip plan shows yet.
+      await expect.poll(() => replays).toEqual(["/demo-replays/woodridge-denver.json"]);
       await expect(
         page.getByRole("status").filter({ hasText: "Preparing your Trip plan…" }),
       ).toBeVisible();
@@ -70,9 +77,12 @@ test.describe("demo session", () => {
 
       release();
       await expect(banner(page)).toBeVisible();
-      await expect(routeSwitcher(page)).toHaveCount(3);
+      await expect(routeSwitcher(page)).toHaveCount(DEMO_ROUTES);
       await expect(stormlineMark(page)).toBeVisible();
-      expect(plans).toHaveLength(1);
+      // The Heatmap came with the recording: no plan, Heatmap or weather request at all.
+      await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled();
+      expect(backend).toEqual([]);
+      expect(replays).toHaveLength(1);
     },
   );
 
@@ -100,21 +110,18 @@ test.describe("demo session", () => {
     await expect(banner(page)).toBeVisible();
   });
 
-  test("a failed demo plan offers Retry but no Edit Trip or place changes", async ({ page }) => {
+  test("a recording that fails to load offers Retry but no Edit Trip or place changes", async ({
+    page,
+  }) => {
     let fail = true;
-    await page.route("**/api/plan", (route) =>
-      fail
-        ? route.fulfill({
-            status: 502,
-            json: { code: "no_route", message: "MAP_MATCHING_FAILURE: Origin 41.2,-87.9" },
-          })
-        : route.continue(),
+    await page.route(DEMO_REPLAY_FILES, (route) =>
+      fail ? route.fulfill({ status: 503, body: "" }) : route.continue(),
     );
     await openApp(page, { enter: "landing" });
     await runDemo(page);
 
     const error = page.getByTestId("plan-error");
-    await expect(error).toContainText("No truck route between these places");
+    await expect(error).toContainText("Cannot reach the server");
     await expect(error.getByRole("button", { name: "Retry" })).toBeVisible();
     // The editor never opens in a demo, so the card offers nothing that would open it.
     await expect(anyButton(page, "Edit Trip")).toHaveCount(0);
@@ -123,7 +130,7 @@ test.describe("demo session", () => {
     fail = false;
     await error.getByRole("button", { name: "Retry" }).press("Enter");
     await expect(banner(page)).toBeVisible();
-    await expect(routeSwitcher(page)).toHaveCount(3);
+    await expect(routeSwitcher(page)).toHaveCount(DEMO_ROUTES);
     await expect(error).toHaveCount(0);
   });
 
