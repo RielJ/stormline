@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { nextPlan, tripEditor } from "./app";
+import { gotoWoodridgeDenver, nextPlan } from "./app";
 import type { PlanResponse } from "@/shared/api/types";
 
 /**
@@ -63,10 +63,7 @@ export function recordRequests(page: Page): { unexpected(): string[] } {
  * it because Playwright's WebKit on macOS 26 delivers mouse clicks to wrong coordinates.
  */
 export async function planWoodridgeDenverByKeyboard(page: Page): Promise<PlanResponse> {
-  const editor = tripEditor(page);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(editor).toBeHidden();
   const plan = nextPlan(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
   return plan;
 }

@@ -10,7 +10,8 @@ import {
   primaryActionOf,
   type EditorTarget,
 } from "@/features/trip-editor/editor-store";
-import { cancelTripEditor, planFromTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { planFromTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { useCancelTripEditor } from "@/features/trip-editor/use-cancel-trip-editor";
 import { Hos } from "@/features/trip-form/fields/hos";
 import { Interval } from "@/features/trip-form/fields/interval";
 import { resetTrip } from "@/features/trip-form/reset-trip";
@@ -81,6 +82,7 @@ function useNextFieldHighlight(form: RefObject<HTMLFormElement | null>): void {
  * field edits the editor draft; only the primary action plans.
  */
 export function MapModeForm() {
+  const cancel = useCancelTripEditor();
   const ready = useEditedTrip((t) => planRequestOf(t) !== null);
   const status = useEditedTrip(missingOf);
   const prefill = useEditorStore((s) => s.prefill);
@@ -118,7 +120,7 @@ export function MapModeForm() {
           {STATUS_COPY[status]}
         </p>
         <div className="flex gap-2 max-md:w-full max-md:*:flex-1">
-          <Button type="button" variant="outline" onClick={cancelTripEditor}>
+          <Button type="button" variant="outline" onClick={cancel}>
             Cancel
           </Button>
           <Button

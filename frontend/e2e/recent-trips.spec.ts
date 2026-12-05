@@ -2,16 +2,15 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
+import { DEMO_PRESETS } from "@/features/trip-form/demo-presets";
+import { tripToSearch } from "@/features/trip-form/url-trip";
 import {
-  cancelEditor,
   editTrip,
-  enterPlanner,
   nextPlan,
   openApp,
   placeField,
   planWoodridgeDenver,
   routeSwitcher,
-  runWoodridgeDenver,
   tripEditor,
 } from "./support/app";
 
@@ -24,38 +23,55 @@ function countPlanRequests(page: Page): { readonly count: number } {
   return counter;
 }
 
-/** Reset opens the empty Trip editor; Cancel closes it to the empty planner. */
-async function resetToEmptyPlanner(page: Page) {
-  await page.getByRole("region", { name: "Trip" }).getByRole("button", { name: "Reset" }).click();
-  await expect(tripEditor(page)).toBeVisible();
-  await cancelEditor(page);
+/** The Chicago → Minneapolis Demo preset as a shared link, planned as a user Trip. */
+function minneapolisPath(): string {
+  const preset = DEMO_PRESETS.find((p) => p.id === "chicago-minneapolis");
+  if (!preset) throw new Error("No Chicago → Minneapolis preset");
+  return `/?${tripToSearch({
+    origin: preset.origin,
+    destination: preset.destination,
+    departure_local: "2026-12-03T08:00",
+    load_lb: preset.loadLb,
+    interval_mi: 25,
+    hos: true,
+    hos_driven_h: 0,
+    hos_since_break_h: 0,
+  })}`;
 }
 
-test("a planned Trip comes back from Recent trips after a reset and a reload", async ({ page }) => {
+/** Opens the open editor's Recent trips and returns its list. */
+async function openRecentTrips(page: Page) {
+  await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
+  return page.locator("[data-slot=popover-content]").getByRole("region", { name: "Recent trips" });
+}
+
+/** From the landing: Plan a Trip, then the editor's Recent trips. */
+async function recentTripsFromLanding(page: Page) {
+  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await expect(tripEditor(page)).toBeVisible();
+  return openRecentTrips(page);
+}
+
+test("a planned Trip comes back from Recent trips after a reload", async ({ page }) => {
   await openApp(page);
-  await cancelEditor(page);
-  const empty = page.getByTestId("no-trip-yet");
-  // A first visit has no history, so the section is absent.
-  await expect(empty.getByRole("heading", { name: "Recent trips" })).toHaveCount(0);
+  // A first visit has no history.
+  await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
 
-  await runWoodridgeDenver(page);
+  await planWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
-  await resetToEmptyPlanner(page);
 
-  // Kept in localStorage: still there after a reload of the bare page.
-  await page.reload();
-  await enterPlanner(page);
-  await cancelEditor(page);
-  const recent = empty.getByRole("region", { name: "Recent trips" });
-  const entry = recent.getByRole("button", { name: /Woodridge, IL → Denver, CO/ });
-  await expect(entry).toBeVisible();
+  // Kept in localStorage: still there after loading the bare page.
+  await page.goto("/");
+  const recent = await recentTripsFromLanding(page);
+  const entry = recent.getByRole("button", { name: /^Woodridge, IL → Denver, CO/ });
   await expect(entry).toContainText("42,000 lb");
+  // A planned Trip shows no status.
+  await expect(entry.locator("[data-recent-trip-status]")).toHaveCount(0);
 
-  // The entry only fills the Trip; Plan Trip in the editor plans it.
+  // The entry only fills the draft; Plan this Trip plans it.
   const requests = countPlanRequests(page);
   await entry.click();
-  expect(requests.count).toBe(0);
-  const editor = await editTrip(page);
   await expect(placeField(page, "destination")).toHaveValue(/Denver, CO/);
   expect(requests.count).toBe(0);
 
@@ -63,51 +79,100 @@ test("a planned Trip comes back from Recent trips after a reset and a reload", a
     page,
     (r) => r.origin.label === "Woodridge, IL" && r.destination.label === "Denver, CO",
   );
-  await editor.getByRole("button", { name: "Plan Trip", exact: true }).click();
-  const plan = await replanned;
+  await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
+  expect((await replanned).routes).toHaveLength(3);
   expect(requests.count).toBe(1);
-  expect(plan.routes).toHaveLength(3);
   await expect(routeSwitcher(page)).toHaveCount(3);
   expect(new URL(page.url()).searchParams.get("load")).toBe("42000");
+});
+
+test("a failed Trip is kept as Failed, newest first, and Remove drops only that entry", async ({
+  page,
+}) => {
+  await openApp(page);
+  await planWoodridgeDenver(page);
+  await page.route("**/api/plan", (route) =>
+    route.fulfill({
+      status: 502,
+      json: { code: "routing_failed", message: "TomTom routing failed (HTTP 500)." },
+    }),
+  );
+  await page.goto(minneapolisPath());
+  const error = page.getByTestId("plan-error");
+  await expect(error).toBeVisible();
+
+  await error.getByRole("button", { name: "Edit Trip" }).click();
+  const recent = await openRecentTrips(page);
+  const rows = recent.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Chicago, IL → Minneapolis, MN");
+  await expect(rows.first().locator("[data-recent-trip-status=failed]")).toHaveText(/Failed/);
+  await expect(rows.nth(1)).toContainText("Woodridge, IL → Denver, CO");
+
+  // Remove takes one entry out and keeps the keyboard in the list.
+  await recent
+    .getByRole("button", { name: "Remove Chicago, IL → Minneapolis, MN from Recent trips" })
+    .click();
+  await expect(rows).toHaveCount(1);
+  await expect(
+    recent.getByRole("button", { name: "Remove Woodridge, IL → Denver, CO from Recent trips" }),
+  ).toBeFocused();
+
+  // The removal is stored.
+  await page.unroute("**/api/plan");
+  await page.goto("/");
+  const after = await recentTripsFromLanding(page);
+  await expect(after.getByRole("listitem")).toHaveCount(1);
+  await expect(after).toContainText("Woodridge, IL → Denver, CO");
+});
+
+test("a Trip left before its plan arrives is kept as Not finished", async ({ page }) => {
+  await openApp(page);
+  // The plan never answers, and loading another page leaves the submission unfinished.
+  await page.route("**/api/plan", () => undefined);
+  await page.goto(minneapolisPath());
+  await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "waiting");
+  await page.unroute("**/api/plan");
+
+  await page.goto("/");
+  const recent = await recentTripsFromLanding(page);
+  await expect(
+    recent.getByRole("listitem").first().locator("[data-recent-trip-status=unfinished]"),
+  ).toHaveText(/Not finished/);
 });
 
 test("Clear empties Recent trips", async ({ page }) => {
   await openApp(page);
   await planWoodridgeDenver(page);
-  await resetToEmptyPlanner(page);
+  await page.goto("/");
 
-  const recent = page.getByRole("region", { name: "Recent trips" });
+  const recent = await recentTripsFromLanding(page);
   await expect(recent).toBeVisible();
   await recent.getByRole("button", { name: "Clear" }).click();
-  await expect(recent).toHaveCount(0);
-  await page.reload();
-  await enterPlanner(page);
-  await cancelEditor(page);
-  await expect(page.getByRole("region", { name: "Recent trips" })).toHaveCount(0);
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
+  await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
 });
 
-test("after planning, the editor's Recent trips control fills the draft with an earlier Trip", async ({
+test("after planning, the editor's Recent trips fills the draft with an earlier Trip", async ({
   page,
 }) => {
   await openApp(page);
   await planWoodridgeDenver(page);
-  await resetToEmptyPlanner(page);
   const minneapolis = nextPlan(page, (r) => r.destination.label === "Minneapolis, MN");
-  await page
-    .getByRole("region", { name: "Demo presets" })
-    .getByRole("button", { name: /Chicago, IL → Minneapolis, MN/ })
-    .click();
+  await page.goto(minneapolisPath());
   await minneapolis;
 
   const editor = await editTrip(page);
-  await editor.getByRole("button", { name: "Recent trips" }).click();
+  const list = await openRecentTrips(page);
   const popover = page.locator("[data-slot=popover-content]");
-  const list = popover.getByRole("region", { name: "Recent trips" });
   // Newest first.
   await expect(list.getByRole("listitem").first()).toContainText("Minneapolis");
   // The entry fills the draft with Denver and sends nothing; the URL keeps the committed Trip.
   const requests = countPlanRequests(page);
-  await list.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await list.getByRole("button", { name: /^Woodridge, IL → Denver, CO/ }).click();
   await expect(popover).toHaveCount(0);
   await expect(placeField(page, "destination")).toHaveValue(/Denver, CO/);
   expect(new URL(page.url()).searchParams.get("to")).toBe("Minneapolis, MN");

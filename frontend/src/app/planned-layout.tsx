@@ -207,7 +207,6 @@ function Regions({ plan, phone, failed, waiting, results, showDock }: RegionsPro
       {landing ? null : phone ? (
         <PhoneSheet
           plan={plan}
-          waiting={waiting}
           showRight={showRight}
           hidden={hiddenBy !== null}
           dock={sheetDock}
@@ -215,7 +214,7 @@ function Regions({ plan, phone, failed, waiting, results, showDock }: RegionsPro
           onSnap={sheet.setSnap}
         />
       ) : (
-        <SideCards plan={plan} waiting={waiting} showRight={showRight} hiddenBy={hiddenBy} />
+        <SideCards plan={plan} showRight={showRight} hiddenBy={hiddenBy} />
       )}
       {/* An open Checkpoint drawer or tooltip closes with the editor. */}
       <CheckpointOverlays plan={editing ? undefined : plan} />
@@ -238,7 +237,7 @@ function Regions({ plan, phone, failed, waiting, results, showDock }: RegionsPro
 /**
  * The sheet's height, as the user chose it, and as shown: a Checkpoint opened at peek shows
  * at half, so its detail can be read. A new Trip plan starts at peek again; with no plan the
- * sheet opens at half, so Recent trips and the Demo presets can be reached.
+ * sheet opens at half, so the Waiting or failure card can be read.
  */
 function usePhoneSheetSnap(planId: string | undefined) {
   const initial: SheetSnap = planId === undefined ? "half" : "peek";
@@ -261,7 +260,6 @@ function dockState(failed: boolean, waiting: boolean) {
 
 type SideCardsProps = {
   plan: PlanResponse | undefined;
-  waiting: boolean;
   /** Show the right region (false after a failure or while an editor draft is open). */
   showRight: boolean;
   /**
@@ -276,7 +274,7 @@ type SideCardsProps = {
  * decision). They enter on the surfaces-enter signal in order (spec: Reveal): the demo
  * banner, the Trip card, the right card.
  */
-function SideCards({ plan, waiting, showRight, hiddenBy }: SideCardsProps) {
+function SideCards({ plan, showRight, hiddenBy }: SideCardsProps) {
   const reduced = usePrefersReducedMotion();
   const collapseMotion = useMemo(() => tripCardCollapseMotion(reduced), [reduced]);
   return (
@@ -305,7 +303,7 @@ function SideCards({ plan, waiting, showRight, hiddenBy }: SideCardsProps) {
             </div>
           </RevealSurface>
           <RevealSurface order={ENTER_ORDER["planned-right"]} edge="right" layout="inline">
-            <RouteDecisionSlot plan={plan} waiting={waiting} variant="desktop" />
+            <RouteDecisionSlot plan={plan} variant="desktop" />
           </RevealSurface>
         </Region>
       ) : null}

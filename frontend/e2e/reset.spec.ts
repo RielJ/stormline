@@ -4,19 +4,15 @@ import {
   cancelEditor,
   openApp,
   placeField,
+  planWoodridgeDenver,
   routeSwitcher,
-  runWoodridgeDenver,
   tripEditor,
 } from "./support/app";
 
 test("Reset clears a planned Trip back to the empty start", async ({ page }) => {
   await openApp(page);
   const trip = page.getByRole("region", { name: "Trip" });
-  // Nothing to reset on the empty planner.
-  await cancelEditor(page);
-  await expect(trip.getByRole("button", { name: "Reset" })).toHaveCount(0);
-
-  await runWoodridgeDenver(page);
+  await planWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
   expect(new URL(page.url()).search).toContain("from=");
 
@@ -48,8 +44,8 @@ test("Reset clears a planned Trip back to the empty start", async ({ page }) => 
   await expect(editor.getByLabel("Load weight", { exact: true })).toHaveValue("");
   await expect(editor.getByRole("button", { name: "Plan Trip", exact: true })).toBeDisabled();
 
-  // Cancel closes to the empty planner: there was no Trip plan before the editor opened.
+  // Reset left no Trip, so Cancel goes back to the landing.
   await cancelEditor(page);
-  await expect(page.getByTestId("no-trip-yet")).toBeVisible();
-  await expect(trip.getByRole("button", { name: "Reset" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Plan a Trip", exact: true })).toBeVisible();
+  await expect(trip).toHaveCount(0);
 });

@@ -21,7 +21,8 @@ import {
 } from "@/features/trip-editor/describe-sequences";
 import { MapModeForm } from "@/features/trip-editor/map-mode-form";
 import { ModeSwitch } from "@/features/trip-editor/mode-switch";
-import { cancelTripEditor, openTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { openTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { useCancelTripEditor } from "@/features/trip-editor/use-cancel-trip-editor";
 import { RecentTripsControl } from "@/features/trip-editor/recent-trips-control";
 import { useDefaultDeparture } from "@/features/trip-form/default-departure";
 import { useTripStore } from "@/features/trip-form/trip-store";
@@ -102,6 +103,7 @@ export function TripEditor() {
   const picking = usePickStore((s) => s.field !== null);
   const phone = useIsPhone();
   const shown = open && !picking;
+  const cancel = useCancelTripEditor();
 
   // The page behind is out of reach while the editor shows: no backdrop, but inert.
   useEffect(() => {
@@ -125,7 +127,7 @@ export function TripEditor() {
   return (
     // Not Radix's modal mode: it brings a backdrop. The FocusScope below traps focus and
     // the effect above makes the page inert.
-    <Dialog open={shown} modal={false} onOpenChange={(next) => (next ? null : cancelTripEditor())}>
+    <Dialog open={shown} modal={false} onOpenChange={(next) => (next ? null : cancel())}>
       <DialogContent
         showCloseButton={false}
         aria-modal="true"
@@ -137,9 +139,10 @@ export function TripEditor() {
                 "top-auto bottom-0 max-h-[calc(100dvh-1rem)] max-w-full translate-y-0 rounded-b-none pb-[env(safe-area-inset-bottom)] sm:max-w-full",
                 EDITOR_MOTION.sheetClassName,
               )
-            : cn("sm:max-w-[440px]", EDITOR_MOTION.className),
+            : cn("sm:max-w-[600px]", EDITOR_MOTION.className),
         )}
-        // The editor stays open on clicks elsewhere; only Cancel or Escape close it.
+        // The editor stays open on clicks elsewhere; only Cancel or Escape close it. Radix
+        // reports only Escape through onOpenChange (no close button, outside clicks ignored).
         onInteractOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {
           // An open place menu takes Escape first.

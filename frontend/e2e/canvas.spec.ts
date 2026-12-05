@@ -1,7 +1,7 @@
 import { expect, test, type ElementHandle, type Page } from "@playwright/test";
 
 import { ambientMap } from "./support/ambient";
-import { nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
+import { gotoWoodridgeDenver, nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
 
 // The tests mostly drive controls by keyboard. The Stormline mark sits outside the editor's
 // focus trap, so while the editor is open it gets a DOM click instead.
@@ -39,12 +39,10 @@ function countPlanRequests(page: Page): { readonly count: number } {
   return counter;
 }
 
-/** From the open empty editor: Cancel, then the Woodridge → Denver preset, by keyboard. */
+/** Opens the Woodridge → Denver shared link, which plans that Trip. */
 async function planWoodridgeDenverByKeyboard(page: Page): Promise<void> {
-  await tripEditor(page).getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(tripEditor(page)).toBeHidden();
   const planned = nextPlan(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
   await planned;
   await expect(routeSwitcher(page)).toHaveCount(3);
 }
@@ -123,6 +121,22 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
   });
 
+  test("Escape in the editor Plan a Trip opened returns to the landing", async ({ page }) => {
+    await planATrip(page);
+    await commandBar(page).fill("Woodridge, IL to Denver, CO");
+
+    await page.keyboard.press("Escape");
+
+    await expect(hero(page)).toBeVisible();
+    await expect(tripEditor(page)).toHaveCount(0);
+    await expect(stormlineMark(page)).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe("");
+    // Plan a Trip starts over with an empty command bar.
+    await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+    await expect(commandBar(page)).toBeFocused();
+    await expect(commandBar(page)).toHaveValue("");
+  });
+
   test("Flow 4 step 4 a shared link plans exactly once and never shows the landing", async ({
     page,
     context,
@@ -155,10 +169,10 @@ test.describe("one canvas from the landing to the planner", () => {
     page,
   }) => {
     await planATrip(page);
-    const canvas = await mapCanvas(page).elementHandle();
-    if (!canvas) throw new Error("The map has no canvas");
     await planWoodridgeDenverByKeyboard(page);
     expect(new URL(page.url()).searchParams.get("from")).toBe("Woodridge, IL");
+    const canvas = await mapCanvas(page).elementHandle();
+    if (!canvas) throw new Error("The map has no canvas");
 
     // An unsaved edit in the editor: a new Load weight that has not been planned.
     await page
@@ -192,12 +206,14 @@ test.describe("one canvas from the landing to the planner", () => {
     expect(await isSameNode(page, canvas)).toBe(true);
     await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
 
-    // The planned Trip is still in Recent trips.
+    // The planned Trip is still in the editor's Recent trips.
     await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
     await expect(commandBar(page)).toBeFocused();
-    await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-    const recent = page.getByTestId("no-trip-yet").getByRole("region", { name: "Recent trips" });
-    await expect(recent.getByRole("button", { name: /Woodridge, IL → Denver, CO/ })).toBeVisible();
+    await editor.getByRole("button", { name: "Recent trips" }).click();
+    const recent = page
+      .locator("[data-slot=popover-content]")
+      .getByRole("region", { name: "Recent trips" });
+    await expect(recent.getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })).toBeVisible();
   });
 
   test("the Stormline mark returns to the landing at once when nothing is unsaved", async ({
@@ -209,12 +225,12 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(hero(page)).toBeVisible();
     expect(new URL(page.url()).search).toBe("");
-    // Plan a Trip goes back to an empty planner: Reset cleared the Trip and its plan.
+    // Plan a Trip opens an empty editor: Reset cleared the Trip and its plan.
     await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
     await expect(commandBar(page)).toBeFocused();
     await expect(commandBar(page)).toHaveValue("");
-    await tripEditor(page).getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(page.getByTestId("no-trip-yet")).toBeVisible();
     await expect(routeSwitcher(page)).toHaveCount(0);
+    await tripEditor(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(hero(page)).toBeVisible();
   });
 });

@@ -2,7 +2,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import type { PlanRequest, PlanResponse } from "@/shared/api/types";
 
-import { openApp, tripEditor } from "./app";
+import { openApp, WOODRIDGE_DENVER_PATH } from "./app";
 
 // The forecast source pill (ticket 15b). Controls are driven by keyboard: Playwright WebKit
 // on macOS sends mouse clicks to the wrong place.
@@ -79,21 +79,9 @@ export async function firstPlan(plans: PlanResponse[]): Promise<PlanResponse> {
   return plan;
 }
 
-/** Opens the app past the landing, cancels the editor and plans Woodridge → Denver, by keyboard. */
+/** Opens the Woodridge → Denver shared link, which plans that Trip. */
 export async function planPresetByKeyboard(page: Page): Promise<void> {
-  await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
-  const editor = tripEditor(page);
-  await expect(editor).toBeVisible();
-  const map = editor
-    .getByRole("group", { name: "Editor mode" })
-    .getByRole("button", { name: "Map", exact: true });
-  if ((await map.getAttribute("aria-pressed")) !== "true") await map.press("Enter");
-  await expect(map).toHaveAttribute("aria-pressed", "true");
-  await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveCount(0);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(editor).toBeHidden();
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
 }
 
 /** From the landing: Demo Trips, then Run demo on the first preset, by keyboard. */

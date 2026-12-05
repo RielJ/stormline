@@ -9,6 +9,7 @@ import {
   routeSwitcher,
   searchPlace,
   tripEditor,
+  gotoWoodridgeDenver,
 } from "./support/app";
 
 /** Places the search mock knows, by the text typed into a field. */
@@ -63,17 +64,9 @@ async function openEditor(page: Page): Promise<void> {
   await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveCount(0);
 }
 
-/** Cancels the open Trip editor by keyboard. */
-async function cancelByKeyboard(page: Page): Promise<void> {
-  const editor = tripEditor(page);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(editor).toBeHidden();
-}
-
-/** From the open editor: Cancel, then the Woodridge → Denver preset, by keyboard. */
+/** Opens the Woodridge → Denver shared link, which plans that Trip. */
 async function planPreset(page: Page): Promise<void> {
-  await cancelByKeyboard(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
 }
 
 /** Every POST /api/plan the page sends from now on. */
@@ -102,6 +95,13 @@ function waitingCard(page: Page) {
 
 function failureCard(page: Page) {
   return page.getByTestId("plan-error");
+}
+
+/** Pixels between the map credits' bottom edge and the window's. */
+function creditsGap(page: Page): Promise<number> {
+  return page
+    .locator(".maplibregl-ctrl-bottom-left")
+    .evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
 }
 
 function revealPhase(page: Page) {
@@ -154,11 +154,16 @@ test.describe("Waiting card", () => {
     await expect(page.getByTestId("product-fact")).not.toBeEmpty();
     await expect(revealPhase(page)).toHaveAttribute("data-reveal-phase", "waiting");
     await expectNoPlanShown(page);
+    // No dock is drawn while waiting: the map credits sit at the bottom edge, not where the
+    // dock will be.
+    await expect.poll(() => creditsGap(page)).toBeLessThan(16);
 
     release();
     await expect(routeSwitcher(page)).toHaveCount(3);
     await expect(waitingCard(page)).toHaveCount(0);
     expect(plans).toHaveLength(1);
+    // With the dock shown, the credits sit above it again.
+    await expect.poll(() => creditsGap(page)).toBeGreaterThan(100);
   });
 
   test("Flow 3 step 6 to step 9 a failed re-plan shows the Waiting card, then one failure card, and Return to previous plan restores both", async ({
@@ -243,8 +248,7 @@ test.describe("Waiting card", () => {
       return route.continue();
     });
     await openEditor(page);
-    await cancelByKeyboard(page);
-    await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+    await gotoWoodridgeDenver(page);
     const failure = failureCard(page);
     await expect(failure).toBeVisible();
     await expectNoPlanShown(page);

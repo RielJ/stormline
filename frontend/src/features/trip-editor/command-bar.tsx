@@ -49,14 +49,14 @@ export function CommandBar() {
       <Textarea
         ref={ref}
         id={id}
-        rows={2}
+        rows={4}
         maxLength={MAX_PROMPT_LENGTH}
         value={prompt}
         placeholder={EXAMPLE}
         autoComplete="off"
         aria-describedby={`${counterId} ${disclosureId}${status.kind === "failed" ? ` ${errorId}` : ""}`}
         aria-invalid={status.kind === "failed" || undefined}
-        className="max-h-40 resize-none"
+        className="min-h-28 max-h-56 resize-none"
         onChange={(e) => setPrompt(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;

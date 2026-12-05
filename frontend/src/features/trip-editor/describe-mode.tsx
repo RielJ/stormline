@@ -3,7 +3,8 @@ import { MapIcon, MessageSquareText } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { CommandBar } from "@/features/trip-editor/command-bar";
 import { primaryActionOf, useEditorStore } from "@/features/trip-editor/editor-store";
-import { cancelTripEditor, planFromTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { planFromTripEditor } from "@/features/trip-editor/open-trip-editor";
+import { useCancelTripEditor } from "@/features/trip-editor/use-cancel-trip-editor";
 import { ProposalCard } from "@/features/trip-editor/proposal-card";
 import { isPlannable, showsProposal } from "@/features/trip-editor/proposal";
 import { useEditedTrip, useTripStore, type TripInputs } from "@/features/trip-form/trip-store";
@@ -20,6 +21,7 @@ function describeActionOf(action: ReturnType<typeof primaryActionOf>) {
  * Proposal updates are read out by a polite live region; focus never moves for them.
  */
 export function DescribeMode() {
+  const cancel = useCancelTripEditor();
   const draft = useEditedTrip((t): TripInputs => t);
   const interpretation = useEditorStore((s) => s.interpretation);
   const prefill = useEditorStore((s) => s.prefill);
@@ -66,7 +68,7 @@ export function DescribeMode() {
           <span className="mr-auto" />
         )}
         <div className="flex gap-2 max-md:w-full max-md:*:flex-1">
-          <Button type="button" variant="outline" onClick={cancelTripEditor}>
+          <Button type="button" variant="outline" onClick={cancel}>
             Cancel
           </Button>
           <Button

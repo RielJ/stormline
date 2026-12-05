@@ -75,11 +75,9 @@ class FixtureRoutingProvider:
         )
         slug = self.match(origin, destination)
         if slug is None:
-            raise RoutingError(
-                "No recorded route for this trip in fixture mode. "
-                "Pick a Demo preset or set ROUTING_PROVIDER=live.",
-                no_route=True,
-            )
+            # The message reaches the failure card, so it names no setting. Developers:
+            # only the recorded Demo presets plan here; ROUTING_PROVIDER=live plans any Trip.
+            raise RoutingError("No recorded route for this trip.", no_route=True)
         if via:
             side = via[0].side or "near"
             path = self._first_existing(f"via-{slug}-{side}.json", f"via-{side}.json")

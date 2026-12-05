@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import type { PlanResponse } from "@/shared/api/types";
 import type { Submission } from "@/features/trip-form/trip-store";
-import { addRecentTrip, parseRecentTrips, savedAgo, type RecentTrip } from "./history.ts";
-import { recentTripFor } from "./recent-trips-store.ts";
+import {
+  addRecentTrip,
+  parseRecentTrips,
+  removeRecentTrip,
+  savedAgo,
+  updateRecentTrip,
+  type RecentTrip,
+} from "./history.ts";
+import { recentTripFor, recentTripOutcome } from "./recent-trips-store.ts";
 
 function trip(from: string, to: string, extra = "", savedAt = 0): RecentTrip {
   return {
@@ -12,6 +18,7 @@ function trip(from: string, to: string, extra = "", savedAt = 0): RecentTrip {
     label: `${from} → ${to}`,
     timeZone: "America/Chicago",
     savedAt,
+    status: "planned",
   };
 }
 
@@ -66,6 +73,37 @@ test("bad entries are dropped, good ones kept", () => {
   assert.deepEqual(parsed, [good]);
 });
 
+test("an entry saved before statuses existed reads as planned; an unknown status is dropped", () => {
+  const { status: _status, ...old } = trip("A", "B", "", 5);
+  const parsed = parseRecentTrips([old, { ...trip("C", "D"), status: "lost" }]);
+  assert.deepEqual(parsed, [trip("A", "B", "", 5)]);
+});
+
+test("removing a Trip drops it, whatever its departure", () => {
+  const list = [trip("A", "B", "", 1), trip("C", "D", "", 2)];
+  const later = trip("A", "B").search.replace("08:00", "15:00");
+  assert.deepEqual(
+    removeRecentTrip(list, later).map((t) => t.label),
+    ["C → D"],
+  );
+});
+
+test("an outcome updates its Trip in place and never adds one that was removed", () => {
+  const list = [{ ...trip("A", "B", "", 1), status: "unfinished" as const }, trip("C", "D", "", 2)];
+  const updated = updateRecentTrip(list, trip("A", "B").search, {
+    status: "failed",
+    timeZone: "America/Denver",
+  });
+  assert.deepEqual(
+    updated.map((t) => [t.label, t.status, t.timeZone]),
+    [
+      ["A → B", "failed", "America/Denver"],
+      ["C → D", "planned", "America/Chicago"],
+    ],
+  );
+  assert.equal(updateRecentTrip([], trip("A", "B").search, { status: "planned" }).length, 0);
+});
+
 test("a stored list longer than 8 is cut to 8", () => {
   const many = Array.from({ length: 12 }, (_, i) => trip(`O${i}`, "D", "", i));
   assert.equal(parseRecentTrips(many).length, 8);
@@ -96,21 +134,25 @@ function submission(demo: boolean): Submission {
   };
 }
 
-/** Only the field recentTripFor reads; the rest of a Trip plan does not matter here. */
-const PLAN = { timezone: "America/Chicago" } as PlanResponse;
-
-test("a successful user Trip plan records its Trip", () => {
-  const entry = recentTripFor({ submitted: submission(false), plan: PLAN, now: 5 });
+test("a user submission records at once, unfinished, in the zone it is given", () => {
+  const entry = recentTripFor({
+    submitted: submission(false),
+    timeZone: "America/Chicago",
+    now: 5,
+  });
   assert.equal(entry?.label, "Woodridge, IL → Denver, CO");
+  assert.equal(entry?.status, "unfinished");
   assert.equal(entry?.timeZone, "America/Chicago");
   assert.equal(entry?.savedAt, 5);
   assert.match(entry?.search ?? "", /load=42000/);
 });
 
-test("a failed or unfinished plan never records", () => {
-  assert.equal(recentTripFor({ submitted: submission(false), plan: undefined, now: 5 }), null);
+test("a demo session never records", () => {
+  assert.equal(recentTripFor({ submitted: submission(true), timeZone: "UTC", now: 5 }), null);
 });
 
-test("a demo session never records, even when it plans", () => {
-  assert.equal(recentTripFor({ submitted: submission(true), plan: PLAN, now: 5 }), null);
+test("a plan marks it planned, an error failed, and neither leaves it as it is", () => {
+  assert.equal(recentTripOutcome({ hasPlan: true, isError: false }), "planned");
+  assert.equal(recentTripOutcome({ hasPlan: false, isError: true }), "failed");
+  assert.equal(recentTripOutcome({ hasPlan: false, isError: false }), null);
 });

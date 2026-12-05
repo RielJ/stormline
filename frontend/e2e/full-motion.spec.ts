@@ -4,7 +4,7 @@ import { RISK_STYLES } from "@/features/risk/risk-style";
 import type { PlanResponse } from "@/shared/api/types";
 
 import { ambientMap, expectAmbientCount, expectAmbientPockets } from "./support/ambient";
-import { cancelEditor, openApp, placeField, routeSwitcher, tripEditor } from "./support/app";
+import { gotoWoodridgeDenver, openApp, placeField, routeSwitcher, tripEditor } from "./support/app";
 import { expectColorAt, pointOnRouteOnly } from "./support/map";
 import {
   driveButton,
@@ -16,6 +16,7 @@ import {
 } from "./support/playback";
 import {
   clickableCheckpoints,
+  focusRouteButton,
   keyNodePins,
   projectorFromPins,
   showAllCheckpoints,
@@ -137,9 +138,8 @@ test("Flow 6 step 6: Back to Trip during the morph returns the editor with the d
 
 test("Flow 6 step 7: a map click during the reveal jumps to the final state", async ({ page }) => {
   await openApp(page);
-  await cancelEditor(page);
   const planned = page.waitForResponse((r) => isPlan(r.url()) && r.ok());
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
   const plan: PlanResponse = await (await planned).json();
 
   await expect(main(page)).toHaveAttribute("data-reveal-phase", "revealing");
@@ -162,8 +162,12 @@ test("Flow 6 step 7: a map click during the reveal jumps to the final state", as
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(ambientMap(page)).toHaveAttribute("data-ambient-motion", "still");
 
-  // Every Route is drawn; the leading one is selected and blue. The click may stop the
-  // camera's fit where it is, so positions are projected from the key-node pins on screen.
+  // The click stops the camera's fit where it is, which from a fresh page load can leave
+  // the Routes too small to tell apart; Focus Route frames the leading one (no motion now).
+  await focusRouteButton(page).click();
+
+  // Every Route is drawn; the leading one is selected and blue. Positions are projected from
+  // the key-node pins on screen.
   const route = recommendedRoute(plan);
   const project = await projectorFromPins(page, route);
   // Clear of the key-node pins (HTML markers about 20 px across) as well as the Checkpoints.
@@ -207,9 +211,8 @@ test("Flow 6 step 8: Drive Route, then Exit, brings back the side cards and the 
   page,
 }) => {
   await openApp(page);
-  await cancelEditor(page);
   const planned = page.waitForResponse((r) => isPlan(r.url()) && r.ok());
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
   const plan: PlanResponse = await (await planned).json();
   await expect(main(page)).toHaveAttribute("data-reveal-phase", "done");
   const route = recommendedRoute(plan);

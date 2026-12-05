@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  cancelEditor,
   nextPlan,
   openApp,
   planWoodridgeDenver,
@@ -10,6 +9,7 @@ import {
   searchPlace,
   setLoadWeight,
   tripEditor,
+  gotoWoodridgeDenver,
 } from "./support/app";
 
 test("Seam 3: no route says so in plain words, hides the provider text and keeps the form editable", async ({
@@ -22,8 +22,7 @@ test("Seam 3: no route says so in plain words, hides the provider text and keeps
     }),
   );
   await openApp(page);
-  await cancelEditor(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
 
   const error = page.getByTestId("plan-error");
   await expect(error).toContainText("No truck route between these places");
@@ -69,8 +68,7 @@ test("Seam 3: a routing service failure offers Retry, which plans the Trip", asy
       : route.continue(),
   );
   await openApp(page);
-  await cancelEditor(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
 
   const error = page.getByTestId("plan-error");
   await expect(error).toContainText("The routing service did not answer");
@@ -157,9 +155,8 @@ test("Seam 3: the waking-server state shows until GET /api/health answers", asyn
   // Two failures, retried 3 s apart.
   await expect(waking).toBeHidden({ timeout: 12_000 });
   expect(failures).toBe(0);
-  await cancelEditor(page);
   const plan = nextPlan(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
   await plan;
   await expect(routeDetail(page)).toBeVisible();
 });

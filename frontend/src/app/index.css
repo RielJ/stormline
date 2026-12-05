@@ -225,6 +225,24 @@ main:not([data-dock]) .maplibregl-map .maplibregl-ctrl-bottom-left {
     right: -2px;
   }
 }
+/* While a planning action hides the result surfaces (the Waiting card, the reveal before
+ * its surfaces enter), no dock is drawn: the credits and zoom buttons sit at the bottom
+ * edge instead of floating where the dock will be. They rise with the dock as it enters
+ * (RevealSurface order 3: 3 × 90 ms delay, 420 ms, ease-out; reveal-sequences.ts). */
+main[data-surfaces="hidden"] .maplibregl-map .maplibregl-ctrl-bottom-left,
+main[data-surfaces="hidden"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+  bottom: 4px;
+}
+main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-left,
+main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+  transition: bottom 420ms var(--ease-out) 270ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-left,
+  main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+    transition: none;
+  }
+}
 .maplibregl-ctrl-attrib {
   background: rgb(255 255 255 / 0.85) !important;
 }

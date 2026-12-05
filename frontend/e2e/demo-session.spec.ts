@@ -139,14 +139,15 @@ test.describe("demo session", () => {
     await expect(banner(page)).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
 
-    // The demo's Trip plan is gone, and it never entered Recent trips.
+    // The demo never entered Recent trips.
+    await editor.getByRole("button", { name: "Recent trips" }).click();
+    await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
+    await page.keyboard.press("Escape");
+
+    // With the demo's Trip plan gone, Cancel goes back to the landing.
     await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-    const empty = page.getByTestId("no-trip-yet");
-    await expect(empty).toBeVisible();
+    await expect(page.getByRole("button", { name: "Plan a Trip", exact: true })).toBeVisible();
     await expect(routeSwitcher(page)).toHaveCount(0);
-    await expect(empty.getByRole("region", { name: "Recent trips" })).toHaveCount(0);
-    // After the demo, the Trip card can edit again.
-    await expect(tripCard(page).getByRole("button", { name: "Edit Trip" })).toBeVisible();
   });
 
   test("Choose another demo ends the demo and goes back to the four-preset chooser", async ({

@@ -385,7 +385,7 @@ test("Recent trips in Describe fills the proposal and never plans", async ({ pag
   await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: /Woodridge, IL → Denver, CO/ })
+    .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
     .click();
   await expect(proposal(page)).toBeVisible();
   await expect(placeField(page, "destination")).toHaveValue("Denver, CO");

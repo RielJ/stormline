@@ -4,7 +4,7 @@ import { RISK_STYLES } from "@/features/risk/risk-style";
 import type { PlanResponse } from "@/shared/api/types";
 
 import { expectAmbientPockets } from "./support/ambient";
-import { openApp, routeSwitcher, tripEditor } from "./support/app";
+import { gotoWoodridgeDenver, openApp, routeSwitcher, tripEditor } from "./support/app";
 import { expectColorAt, pointOnRouteOnly, projector } from "./support/map";
 import { clickableCheckpoints, projectorFromPins, showAllCheckpoints } from "./support/routes";
 
@@ -62,17 +62,9 @@ async function openEditor(page: Page): Promise<void> {
   await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveCount(0);
 }
 
-/** Cancels the open Trip editor by keyboard. */
-async function cancelByKeyboard(page: Page): Promise<void> {
-  const editor = tripEditor(page);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(editor).toBeHidden();
-}
-
-/** From the open empty editor: Cancel, then the Woodridge → Denver preset, by keyboard. */
+/** Opens the Woodridge → Denver shared link, which plans that Trip. */
 async function pressWoodridgeDenver(page: Page): Promise<void> {
-  await cancelByKeyboard(page);
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
 }
 
 /** The result surfaces: the Trip card, the right card and the timeline dock. */

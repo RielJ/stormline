@@ -11,6 +11,7 @@ import {
   routeSwitcher,
   searchPlace,
   tripEditor,
+  gotoWoodridgeDenver,
 } from "./support/app";
 
 const PLACES: Record<string, { label: string; lat: number; lon: number }> = {
@@ -137,7 +138,7 @@ test("Flow 2 step 8: three destination suggestions appear, and choosing one send
   expect(requests).toEqual([]);
 });
 
-test("Flow 4 step 5: a failed Trip plan adds nothing to Recent trips", async ({ page }) => {
+test("Flow 4 step 5: a failed Trip plan is kept in Recent trips as Failed", async ({ page }) => {
   await page.route("**/api/plan", (route) =>
     route.fulfill({
       status: 502,
@@ -151,14 +152,15 @@ test("Flow 4 step 5: a failed Trip plan adds nothing to Recent trips", async ({ 
   await page.keyboard.press("Escape");
   // The popover took that Escape; the editor stays.
   await expect(editor).toBeVisible();
-  await cancelEditor(page);
-
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).click();
+  await gotoWoodridgeDenver(page);
   await expect(page.getByTestId("plan-error")).toBeVisible();
 
   const again = await editTrip(page);
   await again.getByRole("button", { name: "Recent trips" }).click();
-  await expect(page.getByText("No recent trips yet")).toBeVisible();
+  const entries = page.locator("[data-slot=popover-content]").getByRole("listitem");
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText("Woodridge, IL → Denver, CO");
+  await expect(entries.first().locator("[data-recent-trip-status=failed]")).toHaveText(/Failed/);
 });
 
 test("Flow 4 step 6: a successful Trip plan adds one Recent trip, and choosing it plans nothing", async ({
@@ -190,7 +192,10 @@ test("Flow 4 step 6: a successful Trip plan adds one Recent trip, and choosing i
 
   // Choosing it fills the draft and sends nothing; Cancel keeps the Trip plan.
   const requests = recordPlanningRequests(page);
-  await entries.first().getByRole("button").click();
+  await entries
+    .first()
+    .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
+    .click();
   await expect(popover).toHaveCount(0);
   await expect(editor.getByLabel("Load weight", { exact: true })).toHaveValue("42,000");
   await expect(editor).toBeVisible();

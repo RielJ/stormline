@@ -113,11 +113,11 @@ test.describe("landing", () => {
     await expect(hero(page)).toHaveCount(0);
     expect(requests.unexpected()).toEqual([]);
 
-    // Past the landing, the planner's cards are back behind the editor.
+    // Cancel goes back where Plan a Trip came from: the landing.
     await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
     await expect(editor).toBeHidden();
-    await expect(plannerCards(page)).toBeVisible();
-    await expect(page.getByTestId("recommendation-card")).toBeVisible();
+    await expect(hero(page)).toBeVisible();
+    await expect(plannerCards(page)).toHaveCount(0);
   });
 
   test("Flow 1 step 9 Demo Trips lists the four presets without a request", async ({ page }) => {

@@ -82,7 +82,6 @@ function sheetBottom(dock: SheetDock): string {
 
 type PhoneSheetProps = {
   plan: PlanResponse | undefined;
-  waiting: boolean;
   /** Show the Route part (false after a failure). */
   showRight: boolean;
   /** Hidden (slid away and inert) during a playback or behind the Trip editor. */
@@ -109,15 +108,7 @@ type Drag = {
  * its detail and **Back to Route**. The sheet is a fixed box as tall as full, slid down by
  * `transform` to the height shown and clipped at the dock's top.
  */
-export function PhoneSheet({
-  plan,
-  waiting,
-  showRight,
-  hidden,
-  dock,
-  snap,
-  onSnap,
-}: PhoneSheetProps) {
+export function PhoneSheet({ plan, showRight, hidden, dock, snap, onSnap }: PhoneSheetProps) {
   const shown = useSurfacesShown();
   const clipRef = useRef<HTMLDivElement>(null);
   const full = useHeight(clipRef);
@@ -217,7 +208,7 @@ export function PhoneSheet({
           // The part slid below the dock stays reachable by scrolling.
           style={{ paddingBottom: full - settled }}
         >
-          <SheetBody plan={plan} waiting={waiting} showRight={showRight} />
+          <SheetBody plan={plan} showRight={showRight} />
         </div>
       </motion.section>
     </div>
@@ -372,13 +363,13 @@ const TABS = ["route", "trip"] as const;
 type SheetTab = (typeof TABS)[number];
 const TAB_NAMES: Record<SheetTab, string> = { route: "Route", trip: "Trip" };
 
-type SheetBodyProps = { plan: PlanResponse | undefined; waiting: boolean; showRight: boolean };
+type SheetBodyProps = { plan: PlanResponse | undefined; showRight: boolean };
 
 /**
  * The sheet's content, kept out of the drag's renders: the open Checkpoint's detail, or the
  * demo banner, the Route and Trip tabs and the forecast source pill.
  */
-const SheetBody = memo(function SheetBody({ plan, waiting, showRight }: SheetBodyProps) {
+const SheetBody = memo(function SheetBody({ plan, showRight }: SheetBodyProps) {
   const open = useCheckpointView((s) => s.open !== null);
   const [tab, setTab] = useState<SheetTab>("route");
   const shownTab: SheetTab = showRight ? tab : "trip";
@@ -454,7 +445,7 @@ const SheetBody = memo(function SheetBody({ plan, waiting, showRight }: SheetBod
           className={cn(t === "trip" && "-mx-4")}
         >
           {t === "route" ? (
-            <RouteDecisionSlot plan={plan} waiting={waiting} variant="phone" />
+            <RouteDecisionSlot plan={plan} variant="phone" />
           ) : (
             <PlannedTripCard variant="phone" />
           )}

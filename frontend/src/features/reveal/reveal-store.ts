@@ -80,6 +80,23 @@ export function useSurfacesShown(): boolean {
   return useRevealStore((s) => s.phase === "idle" || s.phase === "done" || s.surfacesEntered);
 }
 
+/**
+ * Where the result surfaces stand in a planning action, for page-level styles that must
+ * follow them (the map credits and zoom buttons sit above the dock):
+ * - `hidden`: waiting, or revealing before the surfaces-enter signal; no dock is drawn.
+ * - `entered`: the surfaces have entered (or are entering), until the next planning action.
+ * - `undefined`: no planning action (an empty planner, a failure, the landing).
+ */
+export type SurfacesStage = "hidden" | "entered" | undefined;
+
+export function useSurfacesStage(): SurfacesStage {
+  return useRevealStore((s) => {
+    if (s.phase === "idle") return undefined;
+    if (s.phase === "done" || s.surfacesEntered) return "entered";
+    return "hidden";
+  });
+}
+
 /** The reveal has finished: the Stormline mark and Share Trip may show. */
 export function useRevealDone(): boolean {
   return useRevealStore((s) => s.phase === "done");

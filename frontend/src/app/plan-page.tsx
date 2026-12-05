@@ -9,7 +9,7 @@ import { usePickStore } from "@/features/map-pick/pick-store";
 import { FailureCard } from "@/features/planning-status/failure-card";
 import { PlanningStatusStage } from "@/features/planning-status/waiting-card";
 import { useRevealController } from "@/features/reveal/reveal-controller";
-import { usePlanRevealed, useRevealPhase } from "@/features/reveal/reveal-store";
+import { usePlanRevealed, useRevealPhase, useSurfacesStage } from "@/features/reveal/reveal-store";
 import { useMarkPlanned, useSubmittedPlan } from "@/features/trip-form/plan-status";
 import { useDraftOpen, useTripStore } from "@/features/trip-form/trip-store";
 import { useUrlSync } from "@/features/trip-form/url-sync";
@@ -37,12 +37,14 @@ export function PlanPage() {
   // The Trip plan belongs to the submitted snapshot, never to the Trip being edited.
   const { submitted, query: planQuery } = useSubmittedPlan();
   useMarkPlanned(submitted, planQuery.data);
-  useRecordRecentTrip(submitted, planQuery.data);
+  useRecordRecentTrip(submitted, planQuery);
   // An open editor draft hides the Trip plan and every result until Cancel or Re-plan. The
   // Trip plan reaches the map and cards only once its reveal starts: the Waiting card first.
   const draftOpen = useDraftOpen();
   const revealed = usePlanRevealed();
   const revealPhase = useRevealPhase();
+  // The map credits follow the dock: down while it is hidden, up as it enters (index.css).
+  const surfacesStage = useSurfacesStage();
   const plan = draftOpen || !revealed ? undefined : planQuery.data;
   // The Heatmap request starts with the plan response, not with the reveal (ADR-0009).
   const heatmapPlanId = draftOpen ? undefined : planQuery.data?.plan_id;
@@ -70,6 +72,7 @@ export function PlanPage() {
         data-dock={showDock || undefined}
         // The reveal phase, for tests: idle | waiting | revealing | done.
         data-reveal-phase={revealPhase}
+        data-surfaces={surfacesStage}
         style={{ "--dock-reach": `${reach}px` } as CSSProperties}
       >
         <h1 className="sr-only">Weather-Aware Truck Routing</h1>

@@ -9,6 +9,7 @@ import {
   routeSwitcher,
   searchPlace,
   tripEditor,
+  gotoWoodridgeDenver,
 } from "./support/app";
 
 /** The read-only Trip card (the left region), or the phone sheet's Trip part. */
@@ -93,18 +94,15 @@ async function choosePlace(page: Page, field: "origin" | "destination", typed: s
 }
 
 /**
- * From the editor `openApp` opens past the landing: Cancel, then the Woodridge → Denver
- * preset, by keyboard. Resolves once the Trip plan's reveal is done and its Heatmap is in.
+ * Opens the Woodridge → Denver shared link. Resolves once the Trip plan's reveal is done
+ * and its Heatmap is in.
  */
 async function planWoodridgeDenver(page: Page) {
-  const editor = tripEditor(page);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(editor).toBeHidden();
   const planned = nextPlan(page);
   const heatmap = page.waitForResponse((r) =>
     new URL(r.url()).pathname.startsWith("/api/heatmap/"),
   );
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
   const [plan] = await Promise.all([planned, heatmap]);
   await expect(routeSwitcher(page)).toHaveCount(3);
   await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "done");
@@ -284,10 +282,7 @@ test.describe("Flow 4", () => {
     });
     await openApp(page);
     await expect(shareButton(page)).toHaveCount(0);
-    const editor = tripEditor(page);
-    await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-    await expect(editor).toBeHidden();
-    await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+    await gotoWoodridgeDenver(page);
     await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "waiting");
     await expect(shareButton(page)).toHaveCount(0);
 
@@ -334,7 +329,7 @@ test.describe("Flow 4", () => {
     await editor.getByRole("button", { name: "Recent trips" }).press("Enter");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /Woodridge, IL → Denver, CO/ })
+      .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
       .press("Enter");
     await expect(editor.getByRole("region", { name: "Trip proposal" })).toBeVisible();
     await expect(placeField(page, "destination")).toHaveValue("Denver, CO");

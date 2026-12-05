@@ -3,19 +3,16 @@ import { expect, test, type Page } from "@playwright/test";
 import type { PlanRequest } from "@/shared/api/types";
 import { shareUrl } from "@/features/share-trip/share-url";
 import { recordRequests } from "./support/ambient";
-import { nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
+import { gotoWoodridgeDenver, nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
 
 function shareButton(page: Page) {
   return page.getByRole("button", { name: "Share Trip", exact: true, includeHidden: true });
 }
 
 /**
- * From the open empty editor: Cancel, then the Woodridge → Denver preset by keyboard. It
- * resolves once the Trip plan and its Heatmap have arrived, with the submitted request.
+ * Opens the Woodridge → Denver shared link. It resolves once the Trip plan and its Heatmap have arrived, with the submitted request.
  */
 async function planWoodridgeDenver(page: Page): Promise<PlanRequest> {
-  await tripEditor(page).getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-  await expect(tripEditor(page)).toBeHidden();
   const sent = page.waitForRequest(
     (r) => new URL(r.url()).pathname === "/api/plan" && r.method() === "POST",
   );
@@ -23,7 +20,7 @@ async function planWoodridgeDenver(page: Page): Promise<PlanRequest> {
   const heatmap = page.waitForResponse((r) =>
     new URL(r.url()).pathname.startsWith("/api/heatmap/"),
   );
-  await page.getByRole("button", { name: /Woodridge, IL → Denver, CO/ }).press("Enter");
+  await gotoWoodridgeDenver(page);
   const [request] = await Promise.all([sent, planned, heatmap]);
   await expect(routeSwitcher(page)).toHaveCount(3);
   return request.postDataJSON();

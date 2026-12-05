@@ -1,22 +1,19 @@
 import type { PlanResponse } from "@/shared/api/types";
-import { NoTripYet } from "@/features/recommendation/no-trip-yet";
 import { RouteDecisionCard } from "@/features/recommendation/route-decision-card";
 
 type RouteDecisionSlotProps = {
   /** The revealed Trip plan, if any. */
   plan: PlanResponse | undefined;
-  /** A Trip was submitted, so its plan is on its way (false: nothing planned yet). */
-  waiting: boolean;
   /** `desktop`: the floating right card. `phone`: the Route part of the results sheet. */
   variant: "desktop" | "phone";
 };
 
 /**
- * The right region of the Planned layout (contract C3): the Route decision card, or the
- * no-trip state before anything is planned. The layout positions it and hides it.
+ * The right region of the Planned layout (contract C3): the Route decision card once a
+ * Trip plan is revealed. The layout positions it and hides it.
  */
-export function RouteDecisionSlot({ plan, waiting, variant }: RouteDecisionSlotProps) {
-  const content = plan ? <RouteDecisionCard plan={plan} /> : waiting ? null : <NoTripYet />;
+export function RouteDecisionSlot({ plan, variant }: RouteDecisionSlotProps) {
+  const content = plan ? <RouteDecisionCard plan={plan} /> : null;
   if (variant === "phone") return content;
   return (
     <aside

@@ -6,11 +6,22 @@ import type { PlanResponse } from "@/shared/api/types";
 import { nextHourLocal } from "@/shared/lib/local-time";
 import { DEFAULT_TRIP, useTripStore, type Submission } from "@/features/trip-form/trip-store";
 import { tripFromSearch, tripToSearch } from "@/features/trip-form/url-trip";
-import { addRecentTrip, parseRecentTrips, type RecentTrip } from "@/features/trip-history/history";
+import {
+  addRecentTrip,
+  parseRecentTrips,
+  removeRecentTrip,
+  tripKey,
+  updateRecentTrip,
+  type RecentTrip,
+  type RecentTripStatus,
+} from "@/features/trip-history/history";
 
 type RecentTripsState = {
   trips: RecentTrip[];
   add: (trip: RecentTrip) => void;
+  /** Changes a listed Trip's status (and zone) in place; a Trip no longer listed stays out. */
+  update: (search: string, patch: Partial<Pick<RecentTrip, "status" | "timeZone">>) => void;
+  remove: (search: string) => void;
   clear: () => void;
 };
 
@@ -29,6 +40,8 @@ export const useRecentTripsStore = create<RecentTripsState>()(
     (set) => ({
       trips: [],
       add: (trip) => set((s) => ({ trips: addRecentTrip(s.trips, trip) })),
+      update: (search, patch) => set((s) => ({ trips: updateRecentTrip(s.trips, search, patch) })),
+      remove: (search) => set((s) => ({ trips: removeRecentTrip(s.trips, search) })),
       clear: () => set({ trips: [] }),
     }),
     {
@@ -44,46 +57,81 @@ export const useRecentTripsStore = create<RecentTripsState>()(
 );
 
 /**
- * The Recent trips entry a submission records, or null when it must not record: only a
- * successful user Trip plan enters history. A request with no plan (still planning, or
- * failed) and a demo session never do (spec: Product rules 9).
+ * The Recent trips entry a submission records as it is submitted, or null for a demo
+ * session, which never records (spec: Product rules 9). It starts unfinished; its outcome
+ * updates it (`useRecordRecentTrip`).
  */
 export function recentTripFor({
   submitted,
-  plan,
+  timeZone,
   now,
 }: {
   submitted: Submission;
-  plan: PlanResponse | undefined;
+  /** The origin's zone if known (an earlier plan of the same Trip), else the browser's. */
+  timeZone: string;
   now: number;
 }): RecentTrip | null {
-  if (!plan || submitted.demo) return null;
+  if (submitted.demo) return null;
   const { request } = submitted;
   return {
     search: tripToSearch(request),
     label: `${request.origin.label} → ${request.destination.label}`,
-    timeZone: plan.timezone,
+    timeZone,
     savedAt: now,
+    status: "unfinished",
   };
 }
 
+/** How the submission's planning ended, or null while it has not. */
+export function recentTripOutcome(query: {
+  hasPlan: boolean;
+  isError: boolean;
+}): Exclude<RecentTripStatus, "unfinished"> | null {
+  if (query.hasPlan) return "planned";
+  return query.isError ? "failed" : null;
+}
+
+function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /**
- * Saves the submitted Trip once its plan arrives. A failed request has no plan, so it never
- * records; re-planning the same Trip moves its entry to the top (`addRecentTrip`).
+ * Records every user submission in Recent trips as it is submitted, then marks it planned
+ * (with the origin's zone from the Trip plan) or failed. A submission left before either
+ * stays unfinished. Re-submitting the same Trip moves its entry to the top
+ * (`addRecentTrip`).
  */
 export function useRecordRecentTrip(
   submitted: Submission | null,
-  plan: PlanResponse | undefined,
+  query: { data: PlanResponse | undefined; isError: boolean },
 ): void {
-  // Each submission records once.
-  const recorded = useRef<number | null>(null);
+  // Each submission is added once.
+  const added = useRef<number | null>(null);
   useEffect(() => {
-    if (!submitted || recorded.current === submitted.id) return;
-    const trip = recentTripFor({ submitted, plan, now: Date.now() });
-    if (!trip) return;
-    recorded.current = submitted.id;
-    useRecentTripsStore.getState().add(trip);
-  }, [submitted, plan]);
+    if (!submitted || added.current === submitted.id) return;
+    added.current = submitted.id;
+    const store = useRecentTripsStore.getState();
+    const key = tripKey(tripToSearch(submitted.request));
+    const known = store.trips.find((t) => tripKey(t.search) === key);
+    const trip = recentTripFor({
+      submitted,
+      timeZone: known?.timeZone ?? browserTimeZone(),
+      now: Date.now(),
+    });
+    if (trip) store.add(trip);
+  }, [submitted]);
+
+  const outcome = recentTripOutcome({ hasPlan: query.data !== undefined, isError: query.isError });
+  const zone = query.data?.timezone;
+  useEffect(() => {
+    if (!submitted || submitted.demo || !outcome) return;
+    useRecentTripsStore
+      .getState()
+      .update(
+        tripToSearch(submitted.request),
+        zone ? { status: outcome, timeZone: zone } : { status: outcome },
+      );
+  }, [submitted, outcome, zone]);
 }
 
 /**

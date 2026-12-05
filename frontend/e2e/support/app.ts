@@ -2,6 +2,7 @@ import { expect, type Page, type Response } from "@playwright/test";
 
 import type { PlanRequest, PlanResponse } from "@/shared/api/types";
 import { landingAtLoad } from "@/features/landing/landing-store";
+import { tripToSearch } from "@/features/trip-form/url-trip";
 
 /**
  * Half an hour before the recorded departure. The Woodridge → Denver preset departs at the
@@ -114,8 +115,8 @@ export function tripEditor(page: Page) {
 }
 
 /**
- * Closes the open Trip editor with Cancel. `openApp` leaves a page with no Trip values in
- * the editor (past the landing), so call this after it before using the page behind it.
+ * Closes the open Trip editor with Cancel. Cancel goes back where the editor was opened
+ * from: the Trip it edits, or the landing for an editor `openApp` opened with Plan a Trip.
  */
 export async function cancelEditor(page: Page): Promise<void> {
   const editor = tripEditor(page);
@@ -124,22 +125,34 @@ export async function cancelEditor(page: Page): Promise<void> {
 }
 
 /**
- * Cancels the editor `openApp` opened past the landing, then clicks the Woodridge → Denver Demo
- * preset and returns its Trip plan. Call it on a freshly opened page; with the editor
- * already closed, use `runWoodridgeDenver`.
+ * The Woodridge → Denver Demo preset as a shared link: the preset's inputs, departing at
+ * the next full hour after BROWSER_NOW in Chicago, as the preset button would.
  */
-export async function planWoodridgeDenver(page: Page): Promise<PlanResponse> {
-  await cancelEditor(page);
-  return runWoodridgeDenver(page);
+export const WOODRIDGE_DENVER_PATH = `/?${tripToSearch({
+  origin: { label: "Woodridge, IL", lat: 41.747, lon: -88.0503 },
+  destination: { label: "Denver, CO", lat: 39.7392, lon: -104.9903 },
+  departure_local: "2026-12-03T08:00",
+  load_lb: 42_000,
+  interval_mi: 25,
+  hos: true,
+  hos_driven_h: 0,
+  hos_since_break_h: 0,
+})}`;
+
+/**
+ * Opens the Woodridge → Denver shared link, which plans that Trip at once as a user Trip.
+ * It loads the page again, so call it before anything the test needs to keep in the page;
+ * routes and the clock `openApp` set stay. This is how a test gets its first Trip plan.
+ */
+export async function gotoWoodridgeDenver(page: Page): Promise<void> {
+  await page.goto(WOODRIDGE_DENVER_PATH);
 }
 
-/** Clicks the Woodridge → Denver Demo preset (editor closed) and returns its Trip plan. */
-export function runWoodridgeDenver(page: Page): Promise<PlanResponse> {
+/** `gotoWoodridgeDenver`, resolving with its Trip plan. */
+export async function planWoodridgeDenver(page: Page): Promise<PlanResponse> {
   const plan = nextPlan(page);
-  return page
-    .getByRole("button", { name: /Woodridge, IL → Denver, CO/ })
-    .click()
-    .then(() => plan);
+  await gotoWoodridgeDenver(page);
+  return plan;
 }
 
 /** The Trip editor's primary action: "Plan Trip", or "Re-plan Trip" for an edited submission. */

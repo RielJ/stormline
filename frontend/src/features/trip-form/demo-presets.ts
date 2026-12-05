@@ -1,6 +1,4 @@
-import { nextHourLocal } from "@/shared/lib/local-time";
 import type { Place } from "@/shared/api/types";
-import { useTripStore } from "@/features/trip-form/trip-store";
 
 export type DemoPreset = {
   id: string;
@@ -50,21 +48,3 @@ export const DEMO_PRESETS = [
     loadLb: 20_000,
   },
 ] as const satisfies readonly DemoPreset[];
-
-/**
- * Fills the committed Trip with a preset, departing at the origin's next full hour, and
- * plans it. A user Trip like any other (it enters Recent trips), not a Run demo session.
- */
-export function useApplyPreset(): (preset: DemoPreset) => void {
-  const setTrip = useTripStore((s) => s.setTrip);
-  const planTrip = useTripStore((s) => s.planTrip);
-  return (preset) => {
-    setTrip({
-      origin: preset.origin,
-      destination: preset.destination,
-      departureLocal: nextHourLocal(preset.timeZone),
-      loadLb: preset.loadLb,
-    });
-    planTrip();
-  };
-}
