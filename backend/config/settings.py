@@ -196,9 +196,10 @@ GEOCODE_FIXTURE_DIR = BASE_DIR / "geocoding" / "tests" / "fixtures"
 # Checkpoint is Unknown.
 WEATHER_FIXTURE_PATH = _env("WEATHER_FIXTURE_PATH")
 # Seconds after a Trip plan's forecast update time (`forecast.updated_at`) at which the
-# forecast counts as stale (`forecast.stale_at`). The 60-minute threshold is a product
-# decision; the client only compares the current time with `stale_at`.
-FORECAST_STALE_AFTER_S = int(_env("FORECAST_STALE_AFTER_S", "3600"))
+# forecast counts as stale (`forecast.stale_at`). The 3-hour threshold is a product
+# decision and matches the Open-Meteo cache (weather.providers.open_meteo.CACHE_TTL_S);
+# the client only compares the current time with `stale_at`.
+FORECAST_STALE_AFTER_S = int(_env("FORECAST_STALE_AFTER_S", "10800"))
 
 # Maximum concurrent in-flight HTTP requests per provider (core.http).
 PROVIDER_CONCURRENCY = {

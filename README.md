@@ -68,7 +68,7 @@ By default every provider runs in **fixture** mode, replaying recorded TomTom an
 | `PHOTON_BASE_URL` | `https://photon.komoot.io` | Geocoding |
 | `OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | Forecasts |
 | `WEATHER_FIXTURE_PATH` | empty | Recorded forecast replayed in fixture mode |
-| `FORECAST_STALE_AFTER_S` | `3600` | Seconds after the forecast's update time when a Trip plan's forecast counts as out of date (`stale_at`) and Update forecast appears. A product decision |
+| `FORECAST_STALE_AFTER_S` | `10800` | Seconds after the forecast's update time when a Trip plan's forecast counts as out of date (`stale_at`) and Update forecast appears. A product decision |
 | `GROQ_API_KEY` | empty | Optional. Turns on the Groq interpreter for Describe mode |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN` | empty | Optional, both needed. Turn on the Cloudflare Workers AI interpreter, tried after Groq |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | dev values | Production settings |

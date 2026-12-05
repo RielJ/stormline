@@ -32,7 +32,8 @@ from weather.forecast import forecast
 logger = logging.getLogger("heatmap")
 
 CACHE_NAMESPACE = "heatmap"
-CACHE_TTL_S = 3600
+# The same 3 hours as the Open-Meteo cache: a cached Heatmap is never older than its weather.
+CACHE_TTL_S = 3 * 3600
 UNAVAILABLE = "Weather for the Heatmap is unavailable right now. Try again in a minute."
 
 

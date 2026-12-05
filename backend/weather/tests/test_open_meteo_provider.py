@@ -26,6 +26,7 @@ from weather.providers.open_meteo import (
     MAX_RATE_LIMIT_WAIT_S,
     MINUTELY_WAIT_S,
     OpenMeteoWeatherProvider,
+    round_cell,
 )
 from weather.tests.open_meteo_replay import (
     BASE_URL,
@@ -73,7 +74,9 @@ def test_one_post_asks_for_mph_inch_and_unix_time_at_the_base_url():
     [request] = replay.requests
     assert request.method == "POST"
     assert str(request.url) == f"{BASE_URL}/v1/forecast"
-    assert json.loads(request.content) == RECORDED_REQUEST
+    # The recording asked for its exact hours; the provider now asks for whole UTC days.
+    window = {"start_hour": ["2026-12-03T00:00"], "end_hour": ["2026-12-04T23:00"]}
+    assert json.loads(request.content) == {**RECORDED_REQUEST, **window}
 
 
 def test_the_base_url_comes_from_settings(settings):
@@ -145,18 +148,47 @@ def test_series_cover_the_window_and_match_the_recording():
         assert s.wind_mph == raw["hourly"]["wind_speed_10m"]
 
 
-def test_the_window_is_widened_to_whole_hours():
-    replay = Replay()
-    hourly(
-        replay.provider(),
+def test_the_series_covers_the_window_widened_to_whole_hours():
+    [series] = hourly(
+        Replay().provider(),
         route_points()[:1],
         start=START + timedelta(minutes=40),
         end=START + timedelta(hours=2, minutes=5),
     )
 
+    assert series is not None
+    assert series.times == [int((START + timedelta(hours=h)).timestamp()) for h in range(4)]
+
+
+def test_the_request_asks_for_whole_utc_days():
+    # Open-Meteo bills a location the same for 4 hours or a whole day, so the provider asks
+    # for whole days and caches them: the next window, an hour later, is already cached.
+    replay = Replay()
+    hourly(
+        replay.provider(),
+        route_points()[:1],
+        start=START + timedelta(minutes=40),
+        end=START + timedelta(hours=14),
+    )
+
     [body] = replay.bodies
-    assert body["start_hour"] == ["2026-12-03T13:00"]
-    assert body["end_hour"] == ["2026-12-03T16:00"]
+    assert body["start_hour"] == ["2026-12-03T00:00"]
+    assert body["end_hour"] == ["2026-12-04T23:00"]
+
+
+def test_a_window_an_hour_later_is_served_from_the_cache():
+    replay = Replay()
+    hourly(replay.provider(), route_points(), end=START + timedelta(hours=5))
+    with time_machine.travel(RECORDED_NOW + timedelta(hours=1), tick=False):
+        series = hourly(
+            replay.provider(),
+            route_points(),
+            start=START + timedelta(hours=1),
+            end=START + timedelta(hours=6),
+        )
+
+    assert len(replay.requests) == 1
+    assert all(s is not None and len(s.times) == 6 for s in series)
 
 
 def test_the_window_is_clamped_to_the_forecast_range():
@@ -170,6 +202,7 @@ def test_the_window_is_clamped_to_the_forecast_range():
     )
 
     [body] = replay.bodies
+    assert body["start_hour"] == ["2026-12-18T00:00"]
     assert body["end_hour"] == ["2026-12-18T23:00"]
 
 
@@ -254,25 +287,38 @@ def test_only_cells_missing_an_hour_are_fetched():
     assert replay.bodies[1]["latitude"] == RECORDED_REQUEST["latitude"][6:]
 
 
-def test_entries_expire_after_an_hour():
+def test_entries_expire_after_three_hours():
     replay = Replay()
     provider = replay.provider()
     hourly(provider, route_points()[:1])
-    with time_machine.travel(RECORDED_NOW + timedelta(minutes=59), tick=False):
+    with time_machine.travel(RECORDED_NOW + timedelta(minutes=179), tick=False):
         hourly(provider, route_points()[:1])
     assert len(replay.requests) == 1
-    with time_machine.travel(RECORDED_NOW + timedelta(minutes=61), tick=False):
+    with time_machine.travel(RECORDED_NOW + timedelta(minutes=181), tick=False):
         hourly(provider, route_points()[:1])
     assert len(replay.requests) == 2
 
 
-def test_the_cache_key_holds_the_provider_cell_and_hour():
+def test_the_cache_key_holds_the_provider_cell_and_utc_day():
     provider = Replay().provider()
-    key = provider._key((41.7, -88.1), 1796302800)
+    day = 1796256000  # 2026-12-03T00:00Z
+    key = provider._key((41.7, -88.1), day)
 
-    assert key == cache.cache_key("weather-hour-v2", "open-meteo", 41.7, -88.1, 1796302800)
-    assert key != provider._key((41.7, -88.1), 1796302800 + 3600)
-    assert key != provider._key((41.8, -88.1), 1796302800)
+    assert key == cache.cache_key("weather-day-v3", "open-meteo", 41.7, -88.1, day)
+    assert key != provider._key((41.7, -88.1), day + 86400)
+    assert key != provider._key((41.8, -88.1), day)
+
+
+def test_each_cell_is_cached_as_one_entry_per_utc_day():
+    provider = Replay().provider()
+    hourly(provider, route_points()[:1])
+    cell = round_cell(route_points()[0])
+    days = [1796256000, 1796256000 + 86400]  # START and END fall on 12-03 and 12-04
+
+    found = asyncio.run(cache.get_many([provider._key(cell, d) for d in days]))
+
+    assert len(found) == 2
+    assert all(len(entry["v"]) == 24 for entry in found.values())
 
 
 # ---------------------------------------------------------------- retries

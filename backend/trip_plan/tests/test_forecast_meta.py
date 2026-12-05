@@ -22,6 +22,7 @@ from trip_plan.schemas import PlanRequest
 from trip_plan.service import build_trip_plan, rebuild_trip_plan
 from trip_plan.tests.test_unknown_api import OpenMeteoDown
 from weather.providers.failover import FailoverWeatherProvider
+from weather.providers.open_meteo import CACHE_TTL_S as OPEN_METEO_CACHE_TTL_S
 from weather.schemas import HourlySeries
 from weather.tests.nws_replay import GRID_FIXTURES, NWS_RECORDED_AT, NwsReplay
 
@@ -174,7 +175,7 @@ def test_a_fixture_trip_plan_reports_its_forecast_source(post_plan):
     assert forecast["providers"] == ["Fixture"]
     # The fixture forecast is "fetched" when the plan is built.
     assert utc(forecast["updated_at"]) == RECORDED_NOW
-    assert utc(forecast["stale_at"]) == RECORDED_NOW + timedelta(hours=1)
+    assert utc(forecast["stale_at"]) == RECORDED_NOW + timedelta(hours=3)
     assert forecast["coverage"] == pytest.approx(known_share(body))
     assert forecast["coverage"] == 1
 
@@ -185,6 +186,12 @@ def test_the_stale_threshold_comes_from_settings(post_plan, settings):
         body = post_plan(weather_fixture(WOODRIDGE_DENVER))
 
     assert utc(body["forecast"]["stale_at"]) == RECORDED_NOW + timedelta(minutes=15)
+
+
+def test_a_cached_open_meteo_forecast_is_never_older_than_stale(settings):
+    # Otherwise a plan could be stale the moment it is built, and Update forecast would get
+    # the same cached hours back.
+    assert OPEN_METEO_CACHE_TTL_S <= settings.FORECAST_STALE_AFTER_S
 
 
 def test_planned_at_is_the_injected_now():
@@ -229,7 +236,7 @@ def test_a_partial_weather_failure_lowers_coverage(post_plan):
     assert forecast["providers"] == ["NWS"]
     # The oldest of the grids actually used (LOT and BOU), from NWS's issue times.
     assert utc(forecast["updated_at"]) == min(LOT_ISSUED, BOU_ISSUED)
-    assert utc(forecast["stale_at"]) == min(LOT_ISSUED, BOU_ISSUED) + timedelta(hours=1)
+    assert utc(forecast["stale_at"]) == min(LOT_ISSUED, BOU_ISSUED) + timedelta(hours=3)
     assert utc(forecast["planned_at"]) == NWS_RECORDED_AT
 
 

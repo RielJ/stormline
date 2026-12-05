@@ -129,33 +129,37 @@ def test_a_series_built_from_hours_fetched_at_different_times_reports_the_oldest
     replay = Replay()
     provider = replay.provider()
     [cell] = route_points()[:1]
-    middle = START + timedelta(hours=3)
-    # Hours START..middle are fetched first, then middle..+3 h twenty minutes later.
+    # START's UTC day (12-03) is fetched first, then 12-04 twenty minutes later.
+    next_day = datetime(2026, 12, 4, 2, tzinfo=UTC)
     with time_machine.travel(RECORDED_NOW, tick=False):
-        asyncio.run(provider.hourly([cell], START, middle))
+        asyncio.run(provider.hourly([cell], START, START + timedelta(hours=3)))
     later = RECORDED_NOW + timedelta(minutes=20)
     with time_machine.travel(later, tick=False):
-        [second] = asyncio.run(provider.hourly([cell], middle, middle + timedelta(hours=3)))
+        [second] = asyncio.run(provider.hourly([cell], next_day, next_day + timedelta(hours=3)))
     assert second is not None and second.updated_at == later
 
     with time_machine.travel(later + timedelta(minutes=5), tick=False):
-        [mixed] = asyncio.run(provider.hourly([cell], START, middle + timedelta(hours=3)))
+        [mixed] = asyncio.run(provider.hourly([cell], START, next_day + timedelta(hours=3)))
     assert len(replay.requests) == 2, "every hour of the last call was cached"
     assert mixed is not None and mixed.updated_at == RECORDED_NOW
 
 
-def test_open_meteo_hours_cached_without_a_fetch_time_are_never_read():
+def test_open_meteo_entries_in_older_cache_layouts_are_never_read():
+    # v1: an hour's values without a fetch time. v2: one hour with its fetch time.
     replay = Replay()
     provider = replay.provider()
     [cell] = route_points()[:1]
     rounded = (round(cell.lat, 1) + 0.0, round(cell.lon, 1) + 0.0)
     hour = int(START.timestamp())
-    old_key = cache.cache_key("weather-hour", provider.name, rounded[0], rounded[1], hour)
-    assert CACHE_NAMESPACE != "weather-hour"
-    assert provider._key(rounded, hour) != old_key
+    day = hour // 86400 * 86400
+    v1 = cache.cache_key("weather-hour", provider.name, rounded[0], rounded[1], hour)
+    v2 = cache.cache_key("weather-hour-v2", provider.name, rounded[0], rounded[1], hour)
+    assert CACHE_NAMESPACE not in ("weather-hour", "weather-hour-v2")
+    assert provider._key(rounded, day) not in (v1, v2)
 
     with time_machine.travel(RECORDED_NOW, tick=False):
-        asyncio.run(cache.set_many({old_key: [1.0, 2.0, 0.0, 0.0, 0.0]}, 3600))
+        old = {v1: [1.0, 2.0, 0.0, 0.0, 0.0], v2: {"at": 0, "v": [1.0, 2.0, 0.0, 0.0, 0.0]}}
+        asyncio.run(cache.set_many(old, 3600))
         [series] = asyncio.run(provider.hourly([cell], START, START + timedelta(hours=1)))
 
     assert len(replay.requests) == 1
