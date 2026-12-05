@@ -153,7 +153,7 @@ def test_redis_url_switches_the_cache_to_redis():
 
 
 def test_the_nws_user_agent_is_a_setting_with_a_default():
-    default = "(spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)"
+    default = "(stormline, https://github.com/RielJ/stormline)"
     assert load_settings()["NWS_USER_AGENT"] == default
     custom = "(weather-truck-routing, ops@example.com)"
     assert load_settings(NWS_USER_AGENT=custom)["NWS_USER_AGENT"] == custom

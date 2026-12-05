@@ -75,7 +75,7 @@ services:
         value: https://photon.komoot.io
       # api.weather.gov asks for a contact in the User-Agent.
       - key: NWS_USER_AGENT
-        value: (spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)
+        value: (stormline, https://github.com/RielJ/stormline)
       # Cache choice: Render's free plan includes one Key Value (Redis-compatible) instance,
       # so the geocoding, routing and weather caches and the rate-limit counters live there
       # and survive the API spinning down after 15 idle minutes. Fallback: delete this entry

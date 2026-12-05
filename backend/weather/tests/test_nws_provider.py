@@ -70,7 +70,7 @@ def test_requests_send_the_identifying_user_agent_and_geojson_accept():
 def test_the_defaults_are_api_weather_gov_and_the_project_user_agent():
     provider = NwsWeatherProvider()
     assert provider.base_url == DEFAULT_BASE_URL == "https://api.weather.gov"
-    assert USER_AGENT == "(spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)"
+    assert USER_AGENT == "(stormline, https://github.com/RielJ/stormline)"
 
 
 def test_the_user_agent_comes_from_the_nws_user_agent_setting(settings):

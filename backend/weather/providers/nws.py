@@ -42,7 +42,7 @@ from weather.schemas import HourlySeries
 
 DEFAULT_BASE_URL = "https://api.weather.gov"
 # The default for settings.NWS_USER_AGENT.
-USER_AGENT = "(spotter-truck-routing, https://github.com/RielJ/spotter-truck-routing)"
+USER_AGENT = "(stormline, https://github.com/RielJ/stormline)"
 HTTP_PROVIDER = "nws"
 POINT_DECIMALS = 4
 POINT_TTL_S = 7 * 24 * 3600
