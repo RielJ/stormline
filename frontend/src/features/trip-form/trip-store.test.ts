@@ -76,9 +76,12 @@ test("each planning action is one new submission, even with an unchanged Trip", 
 test("replanTrip resubmits the submitted snapshot, not later edits", () => {
   store().setTrip(TRIP);
   store().planTrip();
+  // Plan Trip may replay a Recorded Trip; Update forecast and Retry always plan fresh.
+  assert.equal(store().submitted?.live, false);
   store().setTrip({ loadLb: 10_000 });
   store().replanTrip();
   assert.equal(store().submitted?.request.load_lb, 42_000);
+  assert.equal(store().submitted?.live, true);
 });
 
 test("an open draft leaves the Trip and its plan alone, and Cancel restores them", () => {

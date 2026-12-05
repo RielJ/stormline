@@ -5,6 +5,7 @@ import { persist } from "zustand/middleware";
 import type { PlanResponse } from "@/shared/api/types";
 import { DEFAULT_TRIP, useTripStore, type Submission } from "@/features/trip-form/trip-store";
 import { tripFromSearch, tripToSearch } from "@/features/trip-form/url-trip";
+import { pruneRecordings, recordPlan, searchKey } from "@/features/recorded-trip/trip-recordings";
 import {
   addRecentTrip,
   parseRecentTrips,
@@ -54,6 +55,14 @@ export const useRecentTripsStore = create<RecentTripsState>()(
     },
   ),
 );
+
+// Recorded Trips follow the list: one whose Recent trip was removed or dropped off is deleted.
+// Every listed entry keeps its recording, whatever its status, so re-submitting a planned
+// Trip (briefly unfinished again) still finds it.
+useRecentTripsStore.subscribe((state, prev) => {
+  if (state.trips === prev.trips) return;
+  void pruneRecordings(new Set(state.trips.map((t) => searchKey(t.search))));
+});
 
 /**
  * The Recent trips entry a submission records as it is submitted, or null for a demo
@@ -119,6 +128,14 @@ export function useRecordRecentTrip(
     });
     if (trip) store.add(trip);
   }, [submitted]);
+
+  // Each Trip plan of the user's own is saved as a Recorded Trip, so planning the same
+  // request again replays it with no API call (features/recorded-trip).
+  const plan = query.data;
+  useEffect(() => {
+    if (!submitted || submitted.demo || !plan) return;
+    void recordPlan(submitted.request, plan);
+  }, [submitted, plan]);
 
   const outcome = recentTripOutcome({ hasPlan: query.data !== undefined, isError: query.isError });
   const zone = query.data?.timezone;

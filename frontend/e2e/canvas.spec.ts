@@ -139,7 +139,7 @@ test.describe("one canvas from the landing to the planner", () => {
 
   test("Flow 4 step 4 a shared link plans exactly once and never shows the landing", async ({
     page,
-    context,
+    browser,
   }) => {
     await stubClipboard(page);
     await planATrip(page);
@@ -149,7 +149,10 @@ test.describe("one canvas from the landing to the planner", () => {
     const copied = await page.evaluate(() => Reflect.get(window, "__copied"));
     if (typeof copied !== "string") throw new Error("Nothing was copied");
 
-    const recipient = await context.newPage();
+    // The recipient is another browser: none of the sender's Recorded Trips to replay.
+    const { baseURL, viewport, reducedMotion } = test.info().project.use;
+    const recipientContext = await browser.newContext({ baseURL, viewport, reducedMotion });
+    const recipient = await recipientContext.newPage();
     await watchForHero(recipient);
     const plans = countPlanRequests(recipient);
     const planned = nextPlan(recipient);
@@ -163,6 +166,7 @@ test.describe("one canvas from the landing to the planner", () => {
     expect(await recipient.evaluate(() => Reflect.get(window, "__heroMounted"))).toBe(false);
     await expect(hero(recipient)).toHaveCount(0);
     await expect(stormlineMark(recipient)).toBeVisible();
+    await recipientContext.close();
   });
 
   test("Flow 4 step 9 the Stormline mark asks before dropping unsaved edits, then returns to the landing", async ({

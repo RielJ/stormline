@@ -15,7 +15,7 @@ const TRIP: TripInputs = {
 function submission(demo: Submission["demo"] = null): Submission {
   const request = planRequestOf(TRIP);
   if (!request) throw new Error("TRIP is incomplete");
-  return { id: 1, request, demo };
+  return { id: 1, request, demo, live: false };
 }
 
 const PLANNED = {

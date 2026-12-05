@@ -39,6 +39,11 @@ export type Submission = {
    * replays its recording (features/demo-replay) and never reaches the plan or weather API.
    */
   readonly demo: DemoPresetId | null;
+  /**
+   * True when the action asks for a fresh plan (Update forecast, Retry): it never replays a
+   * Recorded Trip saved in this browser (features/recorded-trip). Plan Trip may.
+   */
+  readonly live: boolean;
 };
 
 /** What a new editor draft starts from: the submitted Trip, or nothing but the defaults. */
@@ -162,11 +167,19 @@ let lastSubmissionId = 0;
 
 export const useTripStore = create<TripState & TripActions>()((set, get) => {
   /** A new snapshot of `request`; the planned one it replaces becomes the recovery copy. */
-  const submit = ({ request, demo }: { request: PlanRequest; demo: DemoPresetId | null }) => {
+  const submit = ({
+    request,
+    demo,
+    live = false,
+  }: {
+    request: PlanRequest;
+    demo: DemoPresetId | null;
+    live?: boolean;
+  }) => {
     const { submitted, plannedId, previous } = get();
     lastSubmissionId += 1;
     set({
-      submitted: { id: lastSubmissionId, request, demo },
+      submitted: { id: lastSubmissionId, request, demo, live },
       previous: submitted && submitted.id === plannedId ? submitted : previous,
       plannedId: null,
       draft: null,
@@ -186,7 +199,7 @@ export const useTripStore = create<TripState & TripActions>()((set, get) => {
     replanTrip: () => {
       const { submitted } = get();
       if (!submitted) return get().planTrip();
-      submit({ request: submitted.request, demo: submitted.demo });
+      submit({ request: submitted.request, demo: submitted.demo, live: true });
       return true;
     },
     runDemo: ({ id, request }) => {

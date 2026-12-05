@@ -121,6 +121,7 @@ function submission(demo: Submission["demo"]): Submission {
   return {
     id: 1,
     demo,
+    live: false,
     request: {
       origin: { label: "Woodridge, IL", lat: 41.747, lon: -88.0503 },
       destination: { label: "Denver, CO", lat: 39.7392, lon: -104.9903 },

@@ -5,6 +5,8 @@ import { apiPost } from "@/shared/api/client";
 import { usePlanQuery } from "@/shared/api/plan-query";
 import type { PlanRequest, PlanResponse } from "@/shared/api/types";
 import { replayDemoPlan } from "@/features/demo-replay/demo-replay";
+import { replayRecordedTrip } from "@/features/recorded-trip/replay";
+import { findRecording } from "@/features/recorded-trip/trip-recordings";
 import { shareableTrip } from "@/features/trip-form/shareable-trip";
 import { committedTrip, useTripStore, type Submission } from "@/features/trip-form/trip-store";
 
@@ -34,9 +36,19 @@ export function planStatus({
   return query.hasPlan ? "planned" : "planning";
 }
 
-/** A demo replays its recorded Trip plan; the user's own Trip asks POST /api/plan. */
-function fetchSubmittedPlan(submission: Submission, signal: AbortSignal): Promise<PlanResponse> {
+/**
+ * A demo replays its recording. The user's own Trip replays the Recorded Trip saved for the
+ * same request, unless the action asked for a fresh plan; otherwise it asks POST /api/plan.
+ */
+async function fetchSubmittedPlan(
+  submission: Submission,
+  signal: AbortSignal,
+): Promise<PlanResponse> {
   if (submission.demo) return replayDemoPlan(submission.demo, signal);
+  if (!submission.live) {
+    const recorded = await replayRecordedTrip(() => findRecording(submission.request), signal);
+    if (recorded) return recorded;
+  }
   return apiPost("/api/plan", submission.request, signal);
 }
 

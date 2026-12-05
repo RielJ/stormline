@@ -25,6 +25,43 @@ function countPlanRequests(page: Page): { readonly count: number } {
   return counter;
 }
 
+/** Counts the GET /api/heatmap/<plan_id> requests the page sends from now on. */
+function countHeatmapRequests(page: Page): { readonly count: number } {
+  const counter = { count: 0 };
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/heatmap/")) counter.count += 1;
+  });
+  return counter;
+}
+
+/** How many Recorded Trips this browser saved, and how many have their Heatmap. */
+function recordingCounts(page: Page): Promise<{ total: number; withHeatmap: number }> {
+  return page.evaluate(
+    () =>
+      new Promise<{ total: number; withHeatmap: number }>((resolve) => {
+        const open = indexedDB.open("stormline");
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("trip-recordings")) {
+            resolve({ total: 0, withHeatmap: 0 });
+            return;
+          }
+          const all = db.transaction("trip-recordings").objectStore("trip-recordings").getAll();
+          all.onsuccess = () => {
+            const rows: { heatmap: unknown }[] = all.result;
+            resolve({ total: rows.length, withHeatmap: rows.filter((r) => r.heatmap).length });
+          };
+        };
+        open.onerror = () => resolve({ total: 0, withHeatmap: 0 });
+      }),
+  );
+}
+
+/** Waits until this browser saved a Recorded Trip with its Heatmap (features/recorded-trip). */
+async function recordedWithHeatmap(page: Page): Promise<void> {
+  await expect.poll(async () => (await recordingCounts(page)).withHeatmap).toBeGreaterThan(0);
+}
+
 /** The Chicago → Minneapolis Demo preset as a shared link, planned as a user Trip. */
 function minneapolisPath(): string {
   const preset = DEMO_PRESETS.find((p) => p.id === "chicago-minneapolis");
@@ -62,6 +99,7 @@ test("a planned Trip comes back from Recent trips after a reload", async ({ page
 
   await planWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
+  await recordedWithHeatmap(page);
 
   // Kept in localStorage: still there after loading the bare page.
   await page.goto("/");
@@ -73,19 +111,22 @@ test("a planned Trip comes back from Recent trips after a reload", async ({ page
 
   // The entry only fills the draft; Plan this Trip plans it.
   const requests = countPlanRequests(page);
+  const heatmaps = countHeatmapRequests(page);
   await entry.click();
   await expect(placeField(page, "destination")).toHaveValue(/Denver, CO/);
   expect(requests.count).toBe(0);
 
-  const replanned = nextPlan(
-    page,
-    (r) => r.origin.label === "Woodridge, IL" && r.destination.label === "Denver, CO",
-  );
+  // The same request replays the Recorded Trip this browser saved: no plan or Heatmap call.
   await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
-  expect((await replanned).routes).toHaveLength(3);
-  expect(requests.count).toBe(1);
   await expect(routeSwitcher(page)).toHaveCount(3);
+  await expect(page.getByText("Heatmap unavailable")).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("load")).toBe("42000");
+
+  // A reload of the same Trip replays it too.
+  await page.reload();
+  await expect(routeSwitcher(page)).toHaveCount(3);
+  expect(requests.count).toBe(0);
+  expect(heatmaps.count).toBe(0);
 });
 
 test("a Recent trip keeps its past Departure time and plans as a Replay", async ({ page }) => {
@@ -106,9 +147,11 @@ test("a Recent trip keeps its past Departure time and plans as a Replay", async 
   // Picking it keeps that time; it is not moved to the next hour.
   await expect(tripEditor(page).getByLabel("Departure time")).toHaveValue("2026-12-02T08:00");
 
-  const replayed = nextPlan(page, (r) => r.departure_local === "2026-12-02T08:00");
+  // The same request replays this browser's recording of it: still past weather, no call.
+  const requests = countPlanRequests(page);
   await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
-  expect((await replayed).forecast.replay).toBe(true);
+  await expect(routeSwitcher(page)).toHaveCount(3);
+  expect(requests.count).toBe(0);
   const pill = forecastPill(page);
   await expect(pill).toContainText("Replay · past weather");
   await expect(updateForecastButton(page)).toHaveCount(0);
@@ -152,6 +195,22 @@ test("a failed Trip is kept as Failed, newest first, and Remove drops only that 
   const after = await recentTripsFromLanding(page);
   await expect(after.getByRole("listitem")).toHaveCount(1);
   await expect(after).toContainText("Woodridge, IL → Denver, CO");
+});
+
+test("removing a Recent trip deletes the Trip plan this browser recorded for it", async ({
+  page,
+}) => {
+  await openApp(page);
+  await planWoodridgeDenver(page);
+  await recordedWithHeatmap(page);
+  expect((await recordingCounts(page)).total).toBe(1);
+
+  await page.goto("/");
+  const recent = await recentTripsFromLanding(page);
+  await recent
+    .getByRole("button", { name: "Remove Woodridge, IL → Denver, CO from Recent trips" })
+    .click();
+  await expect.poll(async () => (await recordingCounts(page)).total).toBe(0);
 });
 
 test("a Trip left before its plan arrives is kept as Not finished", async ({ page }) => {
@@ -206,11 +265,10 @@ test("after planning, the editor's Recent trips fills the draft with an earlier 
   expect(new URL(page.url()).searchParams.get("to")).toBe("Minneapolis, MN");
   expect(requests.count).toBe(0);
 
-  // Re-plan Trip plans it.
-  const denver = nextPlan(page, (r) => r.destination.label === "Denver, CO");
+  // Re-plan Trip plans it, replaying the Denver Trip this browser recorded: no plan call.
   await editor.getByRole("button", { name: "Re-plan Trip", exact: true }).click();
-  await denver;
   await expect(editor).toBeHidden();
   await expect(routeSwitcher(page)).toHaveCount(3);
-  expect(requests.count).toBe(1);
+  expect(new URL(page.url()).searchParams.get("to")).toBe("Denver, CO");
+  expect(requests.count).toBe(0);
 });
