@@ -85,6 +85,8 @@ test("E2E 2: dragging the slider to 24 h changes the Heatmap and moves the Truck
   if (!routeA) throw new Error("The plan has no Route");
   const truckAt24 = project(truckAt(routeA, 24).lngLat);
   const change = changingCell(heatmap, plan, project);
+  // The pixel checks read the map, so no white card may sit over it.
+  await expect(page.getByTestId("planning-status")).toHaveCount(0);
 
   // At hour 0 the Route A truck is still at the origin, not at its hour-24 place.
   await expect
