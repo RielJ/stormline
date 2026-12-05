@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import { dockReachFor } from "@/shared/layout/layout-metrics";
 import { useIsPhone } from "@/shared/layout/use-is-phone";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
 import { PlannedLayout } from "@/app/planned-layout";
 import { AmbientTrucks } from "@/features/ambient-trucks/ambient-trucks";
 import { MapPickMode } from "@/features/map-pick/map-pick-mode";
@@ -10,6 +11,7 @@ import { FailureCard } from "@/features/planning-status/failure-card";
 import { PlanningStatusStage } from "@/features/planning-status/waiting-card";
 import { useRevealController } from "@/features/reveal/reveal-controller";
 import { usePlanRevealed, useRevealPhase, useSurfacesStage } from "@/features/reveal/reveal-store";
+import { dockCollapseTiming, useDockCollapseStore } from "@/features/timeline/dock-collapse";
 import { useMarkPlanned, useSubmittedPlan } from "@/features/trip-form/plan-status";
 import { useDraftOpen, useTripStore } from "@/features/trip-form/trip-store";
 import { useUrlSync } from "@/features/trip-form/url-sync";
@@ -53,7 +55,11 @@ export function PlanPage() {
   // that the cards and the map credits reach down to the bottom edge.
   const hasPlaces = useTripStore((s) => s.origin !== null && s.destination !== null);
   const showDock = !draftOpen && (hasPlaces || plan !== undefined);
-  const reach = showDock ? dockReachFor(phone) : 0;
+  // The overlays above the dock follow its collapse to the control bar; the camera does not
+  // (its paddings come from `cameraPads`, which ignore the collapse).
+  const dockCollapsed = useDockCollapseStore((s) => s.collapsed);
+  const reach = showDock ? dockReachFor(phone, dockCollapsed) : 0;
+  const reduced = usePrefersReducedMotion();
   // "Choose on map": the phone sheet slides away like in a playback (index.css).
   const picking = usePickStore((s) => s.field !== null);
 
@@ -73,7 +79,13 @@ export function PlanPage() {
         // The reveal phase, for tests: idle | waiting | revealing | done.
         data-reveal-phase={revealPhase}
         data-surfaces={surfacesStage}
-        style={{ "--dock-reach": `${reach}px` } as CSSProperties}
+        style={
+          {
+            "--dock-reach": `${reach}px`,
+            // The dock's slide, for the overlays that move with it (`0s` under reduced motion).
+            "--dock-collapse-timing": dockCollapseTiming(reduced),
+          } as CSSProperties
+        }
       >
         <h1 className="sr-only">Weather-Aware Truck Routing</h1>
         <PlannedLayout

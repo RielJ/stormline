@@ -28,7 +28,7 @@ type Project = (position: LonLat) => Point;
  * happens before any pin is placed, and those specs run with reduced motion, where nothing
  * on the map moves unless the camera does.
  */
-async function cameraState(page: Page): Promise<string> {
+export async function cameraState(page: Page): Promise<string> {
   const map = page.locator(".maplibregl-map");
   const transforms = await map
     .locator(".maplibregl-marker")

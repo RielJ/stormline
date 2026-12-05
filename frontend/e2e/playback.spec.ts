@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { restSpans } from "@/features/playback/truck-at";
 import { openApp, planWoodridgeDenver } from "./support/app";
@@ -22,6 +22,8 @@ import {
   truckCard,
   viewRadio,
 } from "./support/playback";
+import { forecastPill } from "./support/forecast-source";
+import { cameraState, mapSettled } from "./support/map";
 import { projectorFromPins } from "./support/routes";
 
 /**
@@ -60,6 +62,58 @@ test.describe("Flow 5", () => {
     await expect(laneButtons(page)).toHaveCount(plan.routes.length);
     for (const lane of await laneButtons(page).all()) await expect(lane).toBeVisible();
     await expect(hourThumb(page)).toBeVisible();
+  });
+
+  test("Flow 5 step 7 the map credits, zoom buttons and Forecast pill follow the dock down and up as it collapses, and the camera holds still", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const plan = await planWoodridgeDenver(page);
+    await expect(laneButtons(page)).toHaveCount(plan.routes.length);
+    await mapSettled(page);
+
+    // The zoom buttons' container (it holds zoom-in and zoom-out and their 10 px margin).
+    const zoomIn = page.locator(".maplibregl-ctrl-bottom-right");
+    const credits = page.locator(".maplibregl-ctrl-attrib");
+    await expect(page.locator(".maplibregl-ctrl-zoom-in")).toBeVisible();
+    const pill = forecastPill(page);
+    const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+    const bottom = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return box.y + box.height;
+    };
+    // The dock's top edge, and the overlays' bottom edges, which sit just above it.
+    const gaps = async () => ({
+      zoom: (await top(dock(page))) - (await bottom(zoomIn)),
+      credits: (await top(dock(page))) - (await bottom(credits)),
+    });
+
+    const camera = await cameraState(page);
+    const expandedPill = await top(pill);
+    const expandedGaps = await gaps();
+    expect(expandedGaps.zoom).toBeGreaterThanOrEqual(0);
+    expect(expandedGaps.zoom).toBeLessThanOrEqual(8);
+    expect(expandedGaps.credits).toBeGreaterThanOrEqual(0);
+    expect(expandedGaps.credits).toBeLessThanOrEqual(8);
+
+    // 300 ms slide; the reach drops by 220 - 50 = 170 px.
+    await dockToggle(page, "expanded").click();
+    await expect(dockToggle(page, "collapsed")).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(async () => (await top(pill)) - expandedPill).toBeCloseTo(170, -1);
+    await expect.poll(async () => (await gaps()).zoom).toBeGreaterThanOrEqual(0);
+    const collapsedGaps = await gaps();
+    expect(collapsedGaps.zoom).toBeLessThanOrEqual(8);
+    expect(collapsedGaps.credits).toBeGreaterThanOrEqual(0);
+    expect(collapsedGaps.credits).toBeLessThanOrEqual(8);
+    expect(await cameraState(page)).toBe(camera);
+
+    await dockToggle(page, "collapsed").click();
+    await expect(dockToggle(page, "expanded")).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(async () => Math.abs((await top(pill)) - expandedPill)).toBeLessThan(2);
+    await expect.poll(async () => (await gaps()).zoom).toBeLessThanOrEqual(8);
+    await expect.poll(async () => (await gaps()).zoom).toBeGreaterThanOrEqual(0);
+    expect((await gaps()).credits).toBeLessThanOrEqual(8);
+    expect(await cameraState(page)).toBe(camera);
   });
 
   test("Flow 5 step 8 Drive Route in Chase at 2×, switch to Route view, the Truck card shows the next event; Exit and Play all", async ({

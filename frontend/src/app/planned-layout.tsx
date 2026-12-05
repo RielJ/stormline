@@ -15,7 +15,7 @@ import { motion } from "motion/react";
 import type { PlanResponse } from "@/shared/api/types";
 import { EASES } from "@/shared/motion/easing";
 import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
-import type { SheetSnap } from "@/shared/layout/layout-metrics";
+import { dockReachFor, type SheetSnap } from "@/shared/layout/layout-metrics";
 import { MapShell } from "@/shared/map/map-shell";
 import { PhoneSheet, type SheetDock } from "@/app/phone-sheet";
 import {
@@ -226,7 +226,7 @@ function Regions({ plan, phone, failed, waiting, results, showDock }: RegionsPro
           editing={editing}
         />
       ) : showDock && !landing ? (
-        <DockRegion>
+        <DockRegion phone={phone}>
           <DockSlot kind="empty" phone={phone} state={dockState(failed, waiting)} />
         </DockRegion>
       ) : null}
@@ -295,7 +295,10 @@ function SideCards({ plan, showRight, hiddenBy }: SideCardsProps) {
           hiddenBy={hiddenBy}
           // The Route decision is the last item and the one that shrinks and scrolls.
           className="absolute top-4 right-4 z-[15] flex flex-col [&>:last-child]:flex [&>:last-child]:min-h-0 [&>:last-child]:flex-col"
-          style={{ maxHeight: "calc(100% - var(--dock-reach) - 44px)" }}
+          style={{
+            maxHeight: "calc(100% - var(--dock-reach) - 44px)",
+            transition: "max-height var(--dock-collapse-timing, 0s)",
+          }}
         >
           <RevealSurface order={ENTER_ORDER["demo-banner"]} edge="right" layout="inline">
             <div className="floating-card mb-3 p-1.5 empty:hidden">
@@ -375,9 +378,11 @@ function useLastHiddenBy(hiddenBy: HiddenBy | null): HiddenBy {
  */
 function DockRegion({
   hiddenBy = null,
+  phone,
   children,
 }: {
   hiddenBy?: HiddenBy | null;
+  phone: boolean;
   children: ReactNode;
 }) {
   return (
@@ -385,7 +390,8 @@ function DockRegion({
       target="planned-dock"
       hiddenBy={hiddenBy}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10"
-      style={{ height: "var(--dock-reach)" }}
+      // The dock's full extent, whether or not it is collapsed (`--dock-reach` follows it).
+      style={{ height: dockReachFor(phone) }}
     >
       <RevealSurface order={ENTER_ORDER["planned-dock"]} edge="bottom" className="z-10">
         {children}
@@ -425,15 +431,16 @@ function PlannedControls({
         <Region
           target="planned-pill"
           hiddenBy={hiddenBy}
-          // Above the dock and the map credits along its top edge.
+          // Above the dock and the map credits along its top edge; it slides with the dock.
           className="pointer-events-none absolute bottom-[calc(var(--dock-reach)+36px)] left-4 z-10 *:pointer-events-auto"
+          style={{ transition: "bottom var(--dock-collapse-timing, 0s)" }}
         >
           <RevealSurface order={ENTER_ORDER["planned-pill"]} edge="bottom" layout="inline">
             <ForecastPillSlot plan={plan} />
           </RevealSurface>
         </Region>
       )}
-      <DockRegion hiddenBy={hiddenBy}>
+      <DockRegion hiddenBy={hiddenBy} phone={phone}>
         <DockSlot
           kind="planned"
           plan={plan}

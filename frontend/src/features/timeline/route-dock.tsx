@@ -1,19 +1,11 @@
 import { Bed, ChevronRight, Coffee, Flag } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useEffect, useId, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
 import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
 import { cn } from "@/shared/lib/utils";
-import { cssEase } from "@/shared/motion/easing";
 import { Slider } from "@/shared/ui/slider";
-import { DOCK } from "@/shared/layout/layout-metrics";
+import { DOCK, DOCK_HEADER_PX } from "@/shared/layout/layout-metrics";
 import type { PlaybackHandle } from "@/features/playback/playback-controls";
 import {
   dayClock,
@@ -22,14 +14,13 @@ import {
   shortClock,
 } from "@/features/playback/playback-format";
 import { MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
-import { DOCK_COLLAPSE } from "@/features/playback/playback-motion";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { TruckDockCard } from "@/features/playback/truck-card";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
 import { routeLabel } from "@/features/routes/route-format";
 import { RouteLetter } from "@/features/routes/route-letter";
-import { stepOf, timingOf } from "@/features/routes/route-map-motion";
 import { routeFocusStore, useRouteFocus } from "@/features/routes/use-route-focus";
+import { dockCollapseTiming, useDockCollapseStore } from "@/features/timeline/dock-collapse";
 import { DockHeader, KEY_LEVELS, type HeatmapState } from "@/features/timeline/dock-header";
 import { LANE_HOURS, pct } from "@/features/timeline/lane-pieces";
 import { laneOf, timelineAxis, type Lane } from "@/features/timeline/route-lanes";
@@ -37,9 +28,6 @@ import { useUnits } from "@/shared/units/units-store";
 
 /** A drag shorter than this is a click: it selects the lane's Route. */
 const CLICK_SLOP_PX = 4;
-
-/** The control bar's height on desktop; a collapsed dock shows only it. */
-const HEADER_PX = 50;
 
 type RouteDockProps = {
   plan: PlanResponse;
@@ -65,14 +53,14 @@ type RouteDockProps = {
  */
 /** The dock's collapse and expand (`DOCK_COLLAPSE`): `transform` only; none under reduced motion. */
 function collapseTransition(reduced: boolean): string | undefined {
-  const { duration, ease } = timingOf(stepOf(DOCK_COLLAPSE, "dock"), reduced);
-  return duration > 0 ? `transform ${duration}ms ${cssEase(ease)}` : undefined;
+  const timing = dockCollapseTiming(reduced);
+  return timing === "0s" ? undefined : `transform ${timing}`;
 }
 
 /** The lanes stay visible while the dock slides down, then hide; they show at once on expand. */
 function boardTransition(reduced: boolean, collapsed: boolean): string | undefined {
-  const { duration } = timingOf(stepOf(DOCK_COLLAPSE, "dock"), reduced);
-  return collapsed && duration > 0 ? `visibility 0s linear ${duration}ms` : undefined;
+  const timing = dockCollapseTiming(reduced);
+  return collapsed && timing !== "0s" ? `visibility 0s linear ${timing.split(" ")[0]}` : undefined;
 }
 
 /** The phone dock's size and content: every lane, the viewed lane, or the Truck card. */
@@ -92,9 +80,11 @@ export function RouteDock({ plan, heatmap, session, viewed, compact, phoneLanes 
     [all, phone.only, viewed.route.id],
   );
   const size = compact ? phone.size : DOCK.desktop;
-  const [collapsedWish, setCollapsed] = useState(false);
+  const collapsedWish = useDockCollapseStore((s) => s.collapsed);
   // The phone dock is already compact and never collapses.
   const collapsed = collapsedWish && !compact;
+  // The page reads the choice, so it starts expanded again after the dock is gone.
+  useEffect(() => () => useDockCollapseStore.getState().reset(), []);
   const boardId = useId();
   const reduced = usePrefersReducedMotion();
 
@@ -109,7 +99,7 @@ export function RouteDock({ plan, heatmap, session, viewed, compact, phoneLanes 
         height: size.height,
         // A phone keeps the dock above the home indicator.
         bottom: compact ? `calc(${size.gap}px + env(safe-area-inset-bottom, 0px))` : size.gap,
-        transform: collapsed ? `translateY(${size.height - HEADER_PX}px)` : undefined,
+        transform: collapsed ? `translateY(${size.height - DOCK_HEADER_PX}px)` : undefined,
         transition: collapseTransition(reduced),
       }}
     >
@@ -120,7 +110,7 @@ export function RouteDock({ plan, heatmap, session, viewed, compact, phoneLanes 
         viewed={viewed}
         compact={compact}
         collapsed={collapsed}
-        onToggleCollapsed={() => setCollapsed((c) => !c)}
+        onToggleCollapsed={() => useDockCollapseStore.getState().toggle()}
         boardId={boardId}
       />
       <div

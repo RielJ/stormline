@@ -202,6 +202,8 @@
 .maplibregl-map .maplibregl-ctrl-bottom-left,
 .maplibregl-map .maplibregl-ctrl-bottom-right {
   bottom: calc(var(--dock-reach, 0px) + 4px);
+  /* Follows the dock down and up as it collapses (--dock-collapse-timing, plan-page.tsx). */
+  transition: bottom var(--dock-collapse-timing, 0s);
 }
 /* The credits start at the dock card's left edge (inset-x-3, 12px; inset-x-2 on a phone),
  * and the zoom buttons end at its right edge (MapLibre gives them a 10px margin). */
@@ -233,13 +235,21 @@ main[data-surfaces="hidden"] .maplibregl-map .maplibregl-ctrl-bottom-left,
 main[data-surfaces="hidden"] .maplibregl-map .maplibregl-ctrl-bottom-right {
   bottom: 4px;
 }
-main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-left,
-main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+main[data-surfaces="entered"][data-reveal-phase="revealing"]
+  .maplibregl-map
+  .maplibregl-ctrl-bottom-left,
+main[data-surfaces="entered"][data-reveal-phase="revealing"]
+  .maplibregl-map
+  .maplibregl-ctrl-bottom-right {
   transition: bottom 420ms var(--ease-out) 270ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-left,
-  main[data-surfaces="entered"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+  main[data-surfaces="entered"][data-reveal-phase="revealing"]
+    .maplibregl-map
+    .maplibregl-ctrl-bottom-left,
+  main[data-surfaces="entered"][data-reveal-phase="revealing"]
+    .maplibregl-map
+    .maplibregl-ctrl-bottom-right {
     transition: none;
   }
 }

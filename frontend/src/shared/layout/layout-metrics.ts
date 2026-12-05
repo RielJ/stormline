@@ -17,6 +17,9 @@ export const DOCK = {
   phoneCompact: { height: 96, gap: 8 },
 } as const;
 
+/** The desktop dock's control bar height: all that shows of a collapsed dock. */
+export const DOCK_HEADER_PX = 50;
+
 /**
  * How much of the phone sheet shows above the dock at its lowest snap: the drag handle and
  * height buttons, the leading Route label, its reason and its total time.
@@ -55,10 +58,15 @@ export function dockReach(viewport: Size): number {
   return dockReachFor(isPhone(viewport));
 }
 
-/** `dockReach` for a layout already known to be phone or desktop. */
-export function dockReachFor(phone: boolean): number {
-  const dock = phone ? DOCK.phone : DOCK.desktop;
-  return dock.height + dock.gap;
+/**
+ * `dockReach` for a layout already known to be phone or desktop. `collapsed` is the desktop
+ * dock folded to its control bar: the map overlays above it follow, but the camera paddings
+ * (`cameraPads`) never do. A phone dock never collapses.
+ */
+export function dockReachFor(phone: boolean, collapsed = false): number {
+  if (phone) return DOCK.phone.height + DOCK.phone.gap;
+  const dock = DOCK.desktop;
+  return (collapsed ? DOCK_HEADER_PX : dock.height) + dock.gap;
 }
 
 export type CameraPads = {
