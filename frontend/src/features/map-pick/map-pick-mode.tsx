@@ -177,7 +177,7 @@ function pinLabel(pin: LonLat): string {
 /**
  * Names a confirmed pin with one reverse lookup. The label becomes "Near {place}" only if
  * the endpoint is still that pin; the coordinate never moves. A failure keeps the
- * coordinate and leaves a note under the field.
+ * coordinate and, unless the lookup has nothing to say, leaves a note under the field.
  */
 async function nameConfirmedPin(field: PickField, place: Place): Promise<void> {
   try {
@@ -189,12 +189,9 @@ async function nameConfirmedPin(field: PickField, place: Place): Promise<void> {
     editTrip({ [field]: { ...place, label: `Near ${found.label}` } });
   } catch (error) {
     if (useTripStore.getState().draft?.[field] !== place) return;
-    useEditorStore.getState().setPlaceNote({
-      field,
-      lat: place.lat,
-      lon: place.lon,
-      message: lookupErrorMessage(error),
-    });
+    const message = lookupErrorMessage(error);
+    if (message === null) return;
+    useEditorStore.getState().setPlaceNote({ field, lat: place.lat, lon: place.lon, message });
   }
 }
 

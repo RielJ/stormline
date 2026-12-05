@@ -30,12 +30,11 @@ type MapShellProps = {
 const FIT_DURATION_MS = 1200;
 
 /**
- * Every data source's credit, always shown in full (story 77): the tiles' own credit arrives
- * only with the style, so all four are listed here.
+ * Credits for the data the map style does not credit itself, always shown in full (story 77).
+ * The style's tile source adds "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", so
+ * listing those here would show them twice.
  */
 const CREDITS = [
-  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>',
-  '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>',
   'Weather: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC-BY 4.0</a>)',
   'Routing: <a href="https://www.tomtom.com/" target="_blank" rel="noreferrer">TomTom</a>',
 ];

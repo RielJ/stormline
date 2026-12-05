@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { ChevronRight, History, MapPin, PencilLine, RotateCw, TriangleAlert } from "lucide-react";
+import { ChevronRight, History, PencilLine, RotateCw, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/shared/ui/button";
 import { useDemoActive } from "@/features/demo-session/demo-session";
 import { openTripEditor } from "@/features/trip-editor/open-trip-editor";
-import { editPlace } from "@/features/trip-form/edit-place";
 import { describePlanError } from "@/features/trip-form/plan-error";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
@@ -16,7 +15,7 @@ type FailureCardProps = {
 
 /**
  * A failed Trip plan (spec: Failure and degraded results): the failure in plain words, the
- * place actions that can fix it, **Retry**, **Edit Trip**, and **Return to previous plan**
+ * **Retry**, **Edit Trip** (which also changes the origin or destination), and **Return to previous plan**
  * when a recoverable previous Trip plan exists. A demo session is read-only (the editor never
  * opens in one), so a failed demo offers only Retry and the recovery. It takes the Waiting card's place and never
  * sits over an old plan. The provider's own text stays behind "Details".
@@ -29,7 +28,6 @@ export function FailureCard({ error, onRetry }: FailureCardProps) {
   const [showDetail, setShowDetail] = useState(false);
   const recoverable = useTripStore((s) => s.previous !== null);
   const demo = useDemoActive();
-  const places = demo ? [] : view.actions.filter((action) => action !== "retry");
 
   return (
     <div role="alert" data-testid="plan-error" className="flex flex-col gap-3">
@@ -59,18 +57,6 @@ export function FailureCard({ error, onRetry }: FailureCardProps) {
             Edit Trip
           </Button>
         )}
-        {places.map((field) => (
-          <Button
-            key={field}
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => editPlace(field)}
-          >
-            <MapPin data-icon="inline-start" />
-            Change {field}
-          </Button>
-        ))}
         {recoverable ? (
           <Button
             type="button"

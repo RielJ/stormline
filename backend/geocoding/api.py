@@ -22,10 +22,8 @@ router = Router(tags=["geocode"])
 
 UNAVAILABLE = "Location search unavailable"
 NO_PLACE = "No road near this point. Pick a spot closer to a town or a highway."
-NOT_RECORDED = (
-    "This demo runs on recorded data and has no place here. "
-    "Search for a place instead, or start from a demo trip."
-)
+# Fixture mode only. The frontend keeps the pin's coordinate and shows no note for it.
+NOT_RECORDED = "No recorded place at this point."
 
 
 @router.get(
@@ -63,7 +61,7 @@ async def reverse(
     try:
         place = await reverse_place(lat, lon)
     except NotRecorded as exc:
-        raise ApiError(404, "no_place", NOT_RECORDED) from exc
+        raise ApiError(404, "not_recorded", NOT_RECORDED) from exc
     except GeocodeError as exc:
         raise ApiError(502, "provider_failed", UNAVAILABLE) from exc
     if place is None:

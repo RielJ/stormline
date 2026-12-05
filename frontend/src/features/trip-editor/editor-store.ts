@@ -1,8 +1,10 @@
 import { create } from "zustand";
 
-import type { PlaceField } from "@/features/trip-form/edit-place";
 import type { DraftPrefill } from "@/features/trip-form/trip-store";
 import type { Interpretation } from "@/features/trip-editor/proposal";
+
+/** A place field of the Trip editor. */
+export type PlaceField = "origin" | "destination";
 
 /**
  * The editor's modes: Describe (a sentence and the proposal it gives) and Map (the full

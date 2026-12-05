@@ -117,9 +117,7 @@ test.describe("demo session", () => {
     await expect(error).toContainText("No truck route between these places");
     await expect(error.getByRole("button", { name: "Retry" })).toBeVisible();
     // The editor never opens in a demo, so the card offers nothing that would open it.
-    for (const name of ["Edit Trip", "Change origin", "Change destination"]) {
-      await expect(anyButton(page, name)).toHaveCount(0);
-    }
+    await expect(anyButton(page, "Edit Trip")).toHaveCount(0);
 
     // Retry still plans the demo Trip.
     fail = false;

@@ -14,6 +14,8 @@ ErrorCode = Literal[
     "provider_failed",
     "rate_limited",
     "no_place",
+    # Fixture mode only: the recorded data has no answer for this point.
+    "not_recorded",
 ]
 
 

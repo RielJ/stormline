@@ -38,8 +38,10 @@ test("Seam 3: no route says so in plain words, hides the provider text and keeps
   await expect(dock).toContainText("this Trip could not be planned");
   await expect(dock).not.toHaveAttribute("aria-busy", "true");
 
-  // "Change origin" opens the Trip editor on the submitted Trip, focused on Origin.
-  await error.getByRole("button", { name: "Change origin" }).click();
+  // Edit Trip is the one way to change a place: no per-place buttons.
+  await expect(error.getByRole("button", { name: /^Change/ })).toHaveCount(0);
+  // It opens the Trip editor on the submitted Trip, focused on Origin.
+  await error.getByRole("button", { name: "Edit Trip" }).click();
   const editor = tripEditor(page);
   await expect(editor).toBeVisible();
   await expect(editor.locator('[data-trip-field="origin"]')).toBeFocused();

@@ -409,7 +409,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place";
+            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place" | "not_recorded";
             /** Message */
             message: string;
             /** Field */
@@ -614,7 +614,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place";
+            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place" | "not_recorded";
             /** Message */
             message: string;
             /** Field */

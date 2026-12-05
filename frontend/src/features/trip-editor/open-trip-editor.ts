@@ -6,7 +6,6 @@ import {
 import { abortInterpret } from "@/features/trip-editor/use-interpret";
 import { usePickStore } from "@/features/map-pick/pick-store";
 import { isDemoActive } from "@/features/demo-session/demo-session";
-import type { PlaceField } from "@/features/trip-form/edit-place";
 import { samePlanRequest } from "@/features/trip-form/shareable-trip";
 import {
   planRequestOf,
@@ -27,8 +26,6 @@ export type OpenTripEditor = {
    * submitted Trip opens Map mode.
    */
   mode?: EditorMode;
-  /** The place field to focus, e.g. from a plan error's Change origin. */
-  focus?: PlaceField;
   /** Values laid over the prefill, e.g. the valid part of an incomplete shared link. */
   draft?: Partial<TripInputs>;
   /** The shared link's fields that need attention; the editor names them in an alert. */
@@ -50,7 +47,6 @@ function focusedControl(): HTMLElement | null {
 export function openTripEditor({
   prefill,
   mode = defaultModeOf(prefill),
-  focus,
   draft,
   urlIssues = [],
 }: OpenTripEditor): void {
@@ -61,7 +57,7 @@ export function openTripEditor({
   abortInterpret();
   trip.openDraft(prefill);
   if (draft) trip.setDraft(draft);
-  editor.show({ prefill, mode, launcher, focusField: focus ?? "origin", urlIssues });
+  editor.show({ prefill, mode, launcher, focusField: "origin", urlIssues });
 }
 
 /** Cancel: drops the draft, so the Trip and its Trip plan show again unchanged. */

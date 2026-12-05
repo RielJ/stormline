@@ -1,6 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openApp, planWoodridgeDenver } from "./support/app";
+import { BLANK_STYLE, openApp, planWoodridgeDenver } from "./support/app";
+
+/**
+ * The blank style plus one empty source carrying the live tiles' credit: the app adds only
+ * the credits the basemap does not, so the tile credit must come from the style.
+ */
+const CREDITED_STYLE = {
+  ...BLANK_STYLE,
+  sources: {
+    tiles: {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+      attribution:
+        '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    },
+  },
+  layers: [...BLANK_STYLE.layers, { id: "tiles", type: "line", source: "tiles" }],
+};
 
 type Focus = { role: string; name: string; visible: boolean };
 
@@ -103,7 +120,7 @@ test("Seam 4: Tab reaches the form, the lanes, the slider, the play buttons and 
 test("Seam 4: Risk levels read as text with an icon, and every data source is credited", async ({
   page,
 }) => {
-  await openApp(page);
+  await openApp(page, { style: CREDITED_STYLE });
   await planWoodridgeDenver(page);
 
   // The dock's key names every level next to its icon.
@@ -125,6 +142,9 @@ test("Seam 4: Risk levels read as text with an icon, and every data source is cr
   ]) {
     await expect(credits.getByRole("link", { name: new RegExp(source) })).toBeVisible();
   }
+  // Each source is credited once, not again by the app's own list.
+  await expect(credits).toContainText(/OpenStreetMap/);
+  expect((await credits.innerText()).match(/OpenStreetMap|OpenMapTiles/g)).toHaveLength(2);
   // Not hidden under the dock: the credits end above its top edge.
   const creditsBox = await credits.boundingBox();
   const dockBox = await page.getByRole("region", { name: "Route timeline" }).boundingBox();

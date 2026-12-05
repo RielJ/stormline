@@ -29,6 +29,7 @@ test("the Units switch converts every figure, the inputs included, and survives 
   const editor = await editTrip(page);
   const weight = editor.getByLabel("Load weight", { exact: true });
   await expect(weight).toHaveValue("19,051");
+  await expect(weight).toHaveAttribute("placeholder", "e.g. 19,000");
   await expect(editor.getByText("kg", { exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Trip details" }).click();
   await expect(editor.getByRole("radio", { name: "Every 40 km" })).toBeVisible();

@@ -167,15 +167,14 @@ def test_a_point_with_no_recording_is_not_recorded_rather_than_no_road():
     raise AssertionError("expected NotRecorded")
 
 
-def test_reverse_at_an_unrecorded_point_says_the_demo_data_has_no_place_there(client):
+def test_reverse_at_an_unrecorded_point_is_a_404_not_recorded(client):
+    # Not "no road here": the recorded data just has no answer, so the pin keeps its
+    # coordinate and the editor shows no note (not_recorded).
     with use_providers(geocode=recorded_failover()):
         response = get(client, 38.627, -90.199)
 
     assert response.status_code == 404
-    body = response.json()
-    assert body["code"] == "no_place"
-    assert "No road" not in body["message"]
-    assert "recorded" in body["message"]
+    assert response.json()["code"] == "not_recorded"
 
 
 def test_reverse_outside_the_us_and_canada_is_a_404_without_asking_a_provider(client):

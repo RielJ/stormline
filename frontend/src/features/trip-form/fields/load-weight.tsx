@@ -18,6 +18,12 @@ const MAX_LB = 45_000;
 /** Pounds per unit: the store always holds lb. */
 const LB_PER_UNIT = { lb: 1, kg: 1 / KG_PER_LB } as const satisfies Record<WeightUnit, number>;
 
+/** A typical full load, rounded in each unit (42,000 lb is about 19,000 kg). */
+const EXAMPLE = { lb: "e.g. 42,000", kg: "e.g. 19,000" } as const satisfies Record<
+  WeightUnit,
+  string
+>;
+
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 function toUnit({ lb, unit }: { lb: number; unit: WeightUnit }): number {
@@ -84,7 +90,7 @@ export function LoadWeight() {
           autoComplete="off"
           aria-invalid={invalid}
           aria-describedby={hintId}
-          placeholder="e.g. 42,000"
+          placeholder={EXAMPLE[unit]}
           aria-required
           value={
             draft ?? (loadLb === null ? "" : numberFormat.format(toUnit({ lb: loadLb, unit })))

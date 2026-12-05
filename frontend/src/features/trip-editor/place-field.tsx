@@ -16,8 +16,11 @@ import {
 } from "@/features/geocoding/use-place-suggestions";
 import { locate } from "@/features/map-pick/current-location";
 import { startPicking } from "@/features/map-pick/pick-store";
-import { MIN_SEARCH_LENGTH, useEditorStore } from "@/features/trip-editor/editor-store";
-import type { PlaceField as Field } from "@/features/trip-form/edit-place";
+import {
+  MIN_SEARCH_LENGTH,
+  type PlaceField as Field,
+  useEditorStore,
+} from "@/features/trip-editor/editor-store";
 import { useEditedTrip } from "@/features/trip-form/trip-store";
 import { useSelectPlace } from "@/features/trip-form/use-select-place";
 
