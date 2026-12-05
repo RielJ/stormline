@@ -60,9 +60,23 @@ def test_production_runs_the_live_providers_without_debug():
         assert api[key]["value"] == "live"
 
 
+def _onrender_service(url: str) -> str:
+    """The service part of an https://<name>[-suffix].onrender.com URL."""
+    match = re.fullmatch(r"https://([a-z0-9-]+)\.onrender\.com", url)
+    assert match, f"{url!r} is not an https://….onrender.com origin without a trailing slash"
+    return match.group(1)
+
+
+def _names_service(host: str, name: str) -> bool:
+    """Render's hostname for a service: its name, or its name plus a -xxxx suffix."""
+    return re.fullmatch(rf"{re.escape(name)}(-[a-z0-9]{{4}})?", host) is not None
+
+
 def test_the_frontend_and_the_api_point_at_each_other():
-    assert env(STATIC)["VITE_API_BASE_URL"]["value"] == f"https://{API['name']}.onrender.com"
-    assert env(API)["CORS_ALLOWED_ORIGINS"]["value"] == f"https://{STATIC['name']}.onrender.com"
+    api_host = _onrender_service(env(STATIC)["VITE_API_BASE_URL"]["value"])
+    web_host = _onrender_service(env(API)["CORS_ALLOWED_ORIGINS"]["value"])
+    assert _names_service(api_host, API["name"])
+    assert _names_service(web_host, STATIC["name"])
 
 
 def test_redis_url_comes_from_the_private_key_value_instance():

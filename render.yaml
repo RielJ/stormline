@@ -2,9 +2,10 @@
 # all on free plans. Create it in the dashboard: New > Blueprint > this repository.
 #
 # Hostnames: Render names a service <name>.onrender.com, adding a short suffix when that name
-# is taken. The two URLs below (VITE_API_BASE_URL, CORS_ALLOWED_ORIGINS) assume no suffix. If
-# Render added one, change both values here to the real hostnames and push: the frontend
-# bakes VITE_API_BASE_URL in at build time, and the API allows only CORS_ALLOWED_ORIGINS.
+# is taken. The two URLs below (VITE_API_BASE_URL, CORS_ALLOWED_ORIGINS) are the real
+# hostnames Render gave: the API got none, the static site got -7kyj. If either changes,
+# update it here and push: the frontend bakes VITE_API_BASE_URL in at build time, and the API
+# allows only CORS_ALLOWED_ORIGINS.
 #
 # Secrets: none in this file. TOMTOM_API_KEY and the Trip interpretation keys are
 # `sync: false` (the dashboard asks for them when the Blueprint is created);
@@ -41,7 +42,7 @@ services:
         generateValue: true
       # The static site below. The API allows this one origin and no other (ticket 15).
       - key: CORS_ALLOWED_ORIGINS
-        value: https://stormline.onrender.com
+        value: https://stormline-7kyj.onrender.com
       # Per-visitor rate limits: Cloudflare, in front of every onrender.com service, sets
       # this header to the real client address (see config/settings.py, client IP).
       - key: CLIENT_IP_HEADER
