@@ -1,0 +1,15 @@
+# Deploy: `wrangler deploy` from this folder. The token: `wrangler secret put PROXY_TOKEN`,
+# the same value as the API's OPEN_METEO_PROXY_TOKEN on Render.
+name = "stormline-open-meteo"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+# Forecast answers, 30 min (CACHE_TTL_S in src/index.js). The id is not a secret.
+[[kv_namespaces]]
+binding = "FORECAST_CACHE"
+id = "509e84f94cc94282a340aeafb56606af"
