@@ -184,9 +184,7 @@ GEOCODE_PROVIDER: ProviderMode = _provider_mode("GEOCODE_PROVIDER")
 PHOTON_BASE_URL = _env("PHOTON_BASE_URL", "https://photon.komoot.io")
 OPEN_METEO_BASE_URL = _env("OPEN_METEO_BASE_URL", "https://api.open-meteo.com")
 # api.weather.gov asks every client to identify itself with a contact in the User-Agent.
-NWS_USER_AGENT = _env(
-    "NWS_USER_AGENT", "(stormline, https://github.com/RielJ/stormline)"
-)
+NWS_USER_AGENT = _env("NWS_USER_AGENT", "(stormline, https://github.com/RielJ/stormline)")
 
 # Fixture locations (recorded provider responses, replayed in fixture mode).
 ROUTING_FIXTURE_DIR = BASE_DIR / "routing" / "tests" / "fixtures" / "tomtom"
