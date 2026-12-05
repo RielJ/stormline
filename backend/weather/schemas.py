@@ -1,5 +1,7 @@
 """Weather shapes (ADR-0002, ADR-0004)."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -28,3 +30,9 @@ class HourlySeries(BaseModel):
     showers_in: list[float | None]
     snowfall_in: list[float | None]
     provider: str = Field(default="unknown", description="e.g. open-meteo, nws, fixture")
+    updated_at: datetime | None = Field(
+        default=None,
+        description="How old the forecast is: NWS's issue time (`updateTime`); for Open-Meteo "
+        "and the fixture, when this backend fetched it (the oldest hour, for a series built "
+        "from cached hours). Set by every provider; None only before a provider sets it.",
+    )

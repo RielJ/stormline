@@ -1,19 +1,28 @@
-import type { PlanResponse, PlanRoute } from "@/shared/api/types";
-import type { MapCamera } from "@/shared/map/map-camera";
+import type { LonLat, PlanResponse, PlanRoute } from "@/shared/api/types";
+import type { CameraView as CameraState, MapCamera } from "@/shared/map/map-camera";
+import type { Sequence } from "@/shared/motion/sequence";
+import { cameraMotion, stepOf } from "@/features/routes/route-map-motion";
 import { clampHour, MAX_SLIDER_HOUR } from "./playback-hour.ts";
-import type { PlaybackMode, PlaybackStore } from "./playback-store.ts";
-import { tripHours, truckAt } from "./truck-at.ts";
+import {
+  DRIVE_START,
+  EXIT,
+  PLAY_ALL_START,
+  SETTLE_SLACK_MS,
+  VIEW_SWITCH,
+} from "./playback-motion.ts";
+import { playbackRate } from "./playback-speed.ts";
+import type { CameraView, PlaybackMode, PlaybackState, PlaybackStore } from "./playback-store.ts";
+import { headingAt, tripHours, truckAt } from "./truck-at.ts";
 
-/** Simulated hours per second: Drive, Drive while parked, Play all. */
-const SPEED = { one: 2.2, onePark: 9, all: 3 };
+/** Chase: close in and pitched behind the Truck (v6's drive camera). */
 const DRIVE_ZOOM = 6.9;
 const DRIVE_PITCH = 50;
-const INTRO_MS = { one: 2600, all: 900 };
-/** Playback starts after this even if the intro move never reports its end. */
-const INTRO_FALLBACK_MS = { one: 3400, all: 1400 };
-/** How long a finished playback stays on its last frame before the camera returns. */
-const LINGER_MS = 1400;
-const OUTRO_MS = { level: 500, fit: 1200 };
+/** Route view: wider, north-up, flat. */
+const ROUTE_VIEW_ZOOM = 5.8;
+/** Chase faces the road this far ahead, so small bends do not swing the map. */
+const CHASE_LOOKAHEAD_MI = 25;
+/** How quickly Chase turns towards the road's heading: seconds to cover most of a turn. */
+const CHASE_TURN_S = 0.6;
 
 /** A playback in progress, from Drive or Play all until it ends. */
 type Session = {
@@ -74,15 +83,45 @@ export type PlaybackSession = {
   exit: () => void;
   /** Take the latest camera, reduced-motion setting and Trip plan. */
   configure: (deps: SessionDeps) => void;
-  /** Listen to the slider and Esc; returns the cleanup that also stops every timer. */
+  /** Listen to the store and Esc; returns the cleanup that also stops every timer. */
   attach: () => () => void;
 };
 
+/** Where Drive's follow camera points: everything but the padding. */
+type Pose = { center: LonLat; zoom: number; pitch: number; bearing: number };
+
+/** A camera move from `from` into the follow pose, played by the frame loop. */
+type Blend = { from: Pose; start: number; duration: number; easing: (t: number) => number };
+
+/** `b` minus `a` in degrees, the short way round: -180..180. */
+function turn(a: number, b: number): number {
+  return ((((b - a) % 360) + 540) % 360) - 180;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function mixPose(a: Pose, b: Pose, t: number): Pose {
+  return {
+    center: [lerp(a.center[0], b.center[0], t), lerp(a.center[1], b.center[1], t)],
+    zoom: lerp(a.zoom, b.zoom, t),
+    pitch: lerp(a.pitch, b.pitch, t),
+    bearing: a.bearing + turn(a.bearing, b.bearing) * t,
+  };
+}
+
+function poseOf(view: CameraState): Pose {
+  return { center: view.center, zoom: view.zoom, pitch: view.pitch, bearing: view.bearing };
+}
+
 /**
- * Drive and Play all. A session runs a camera intro, advances the Slider hour by itself,
- * and on the end (or Exit/Esc) returns the camera to the overview. Pause keeps the session,
- * so resuming does not replay the intro. Moving the slider pauses it. The shared `phase`
- * goes intro → playing → outro → idle; paused is `playing` with no frame loop running.
+ * Drive Route and Play all. A session runs a camera intro, advances the Slider hour by itself
+ * at the chosen speed (fast-forwarding through Hours of Service rests), and stops on its last
+ * hour with Replay. Exit (or Esc) returns the camera to the view from before playback. Pause
+ * keeps the session, so resuming does not replay the intro. Moving the slider pauses it. The
+ * shared `phase` goes intro → playing → outro → idle; paused is `playing` with no frame loop.
+ * Drive's camera follows the Truck in Chase or Route view; switching views eases between them.
  */
 export function createPlaybackSession(
   { store, clock, keys }: SessionPorts,
@@ -94,10 +133,18 @@ export function createPlaybackSession(
   let running = false;
   let raf = 0;
   let last = 0;
-  let lingerT: number | undefined;
   let introT: number | undefined;
   /** The hour this engine last set; any other change comes from the slider. */
   let ownHour: number | null = null;
+  /** The camera from before playback started: Exit returns to it. */
+  let home: CameraState | null = null;
+  /** Chase's bearing, turning smoothly towards the road's heading. */
+  let chaseBearing = 0;
+  let blend: Blend | null = null;
+
+  function motion(sequence: Sequence) {
+    return cameraMotion(stepOf(sequence, "camera"), deps.reduced);
+  }
 
   /** A camera move that settles after `ms` even if MapLibre never reports its end. */
   function settle(move: Promise<void>, ms: number): Promise<void> {
@@ -120,11 +167,48 @@ export function createPlaybackSession(
     store.getState().setHour(hour);
   }
 
-  /** The follow camera: centre the driven truck at every hour while a Drive plays. */
+  /** The road's heading ahead of the Truck at `hour`. */
+  function roadHeading(route: PlanRoute, hour: number): number {
+    return headingAt(route, truckAt(route, hour).mile, CHASE_LOOKAHEAD_MI);
+  }
+
+  /** The follow pose for Drive at `hour` in `view`. */
+  function poseAt(route: PlanRoute, hour: number, view: CameraView): Pose {
+    const center = truckAt(route, hour).lngLat;
+    return view === "chase"
+      ? { center, zoom: DRIVE_ZOOM, pitch: DRIVE_PITCH, bearing: chaseBearing }
+      : { center, zoom: ROUTE_VIEW_ZOOM, pitch: 0, bearing: 0 };
+  }
+
+  /** Ease the follow camera into its pose from wherever the camera is now. */
+  function blendIn(sequence: Sequence) {
+    const view = deps.camera.view();
+    const { duration, easing } = motion(sequence);
+    blend =
+      view && duration > 0 ? { from: poseOf(view), start: clock.now(), duration, easing } : null;
+  }
+
+  /** The follow camera: put the driven Truck in the camera view at `hour`. */
   function follow(hour: number) {
-    if (!session?.route || deps.reduced) return;
-    if (store.getState().phase !== "playing") return;
-    void deps.camera.jumpTo({ center: truckAt(session.route, hour).lngLat });
+    const route = session?.route;
+    if (!route || store.getState().phase !== "playing") return;
+    let pose = poseAt(route, hour, store.getState().cameraView);
+    if (blend) {
+      const t = (clock.now() - blend.start) / blend.duration;
+      // A bezier ease may stop just short of 1: past the end, take the pose itself.
+      if (t >= 1) blend = null;
+      else pose = mixPose(blend.from, pose, blend.easing(t));
+    }
+    void deps.camera.jumpTo({ ...pose, padding: deps.camera.pads().follow });
+  }
+
+  /** Paused: move the camera into the view at the current hour as one move. */
+  function easeToView(sequence: Sequence) {
+    const route = session?.route;
+    if (!route) return;
+    blend = null;
+    const pose = poseAt(route, store.getState().hour, store.getState().cameraView);
+    void deps.camera.easeTo({ ...pose, padding: deps.camera.pads().follow, ...motion(sequence) });
   }
 
   function pause() {
@@ -134,56 +218,53 @@ export function createPlaybackSession(
     sync();
   }
 
-  function clearTimers() {
-    clock.cancel(lingerT);
+  function stopAll() {
+    pause();
     clock.cancel(introT);
+    blend = null;
   }
 
   function endSession({ restore = true }: { restore?: boolean } = {}) {
-    const s = session;
-    if (!s) return;
+    if (!session) return;
     session = null;
-    pause();
-    clearTimers();
+    stopAll();
     sync();
     if (!restore) return;
     store.getState().setPhase("outro");
     const cam = deps.camera;
-    const still = deps.reduced;
-    const back = async () => {
-      // A new session started meanwhile owns the camera and the phase.
-      if (session) return;
-      if (cam.overview) {
-        const fit = cam.fitBounds(cam.overview, {
-          padding: cam.pads().idle,
-          pitch: 0,
-          bearing: 0,
-          duration: still ? 0 : OUTRO_MS.fit,
-        });
-        await settle(fit, OUTRO_MS.fit + 300);
-      }
-      if (!session && store.getState().phase === "outro") store.getState().stop();
-    };
-    // jumpTo stops any running flight (MapLibre's jumpTo calls stop() first) and, with
-    // no target, leaves the camera where it is.
+    const back = home;
+    const { duration, easing } = motion(EXIT);
+    // jumpTo stops any running flight (MapLibre's jumpTo calls stop() first) and, with no
+    // target, leaves the camera where it is.
     void cam.jumpTo({});
-    if (s.mode === "one" && !still) {
-      const level = cam.easeTo({
-        pitch: 0,
-        bearing: 0,
-        padding: cam.pads().zero,
-        duration: OUTRO_MS.level,
-      });
-      void settle(level, OUTRO_MS.level + 300).then(back);
-    } else {
-      void back();
-    }
+    const move = back
+      ? cam.easeTo({ ...poseOf(back), padding: back.padding, duration, easing })
+      : cam.overview
+        ? cam.fitBounds(cam.overview, {
+            padding: cam.pads().idle,
+            pitch: 0,
+            bearing: 0,
+            duration,
+            easing,
+          })
+        : Promise.resolve();
+    void settle(move, duration + SETTLE_SLACK_MS).then(() => {
+      // A new session started meanwhile owns the camera and the phase.
+      if (!session && store.getState().phase === "outro") finish();
+    });
   }
 
-  function speedAt(hour: number) {
-    if (session?.mode !== "one" || !session.route) return SPEED.all;
-    const kind = truckAt(session.route, hour).kind;
-    return kind === "break" || kind === "off_duty" ? SPEED.onePark : SPEED.one;
+  /** Back to idle: the camera is home. */
+  function finish() {
+    home = null;
+    store.getState().stop();
+  }
+
+  function rateAt(s: Session, hour: number): number {
+    const trucks = s.route
+      ? [truckAt(s.route, hour).kind]
+      : deps.plan.routes.map((route) => truckAt(route, hour).kind);
+    return playbackRate({ mode: s.mode, trucks, speed: store.getState().speed });
   }
 
   function loop(t: number) {
@@ -192,24 +273,26 @@ export function createPlaybackSession(
     const dt = Math.min(0.1, (t - last) / 1000);
     last = t;
     const hour = store.getState().hour;
-    const next = Math.min(s.end, hour + dt * speedAt(hour));
+    const next = Math.min(s.end, hour + dt * rateAt(s, hour));
     applyHour(next);
-    follow(next);
-    if (next >= s.end) {
-      pause();
-      lingerT = clock.after(LINGER_MS, () => {
-        if (session === s && !running) endSession();
-      });
-      return;
+    if (s.route) {
+      const heading = roadHeading(s.route, next);
+      chaseBearing += turn(chaseBearing, heading) * (1 - Math.exp(-dt / CHASE_TURN_S));
     }
+    follow(next);
+    if (next >= s.end) return pause();
     raf = clock.nextFrame(loop);
   }
 
   function resume() {
-    if (!session || running) return;
-    if (store.getState().hour >= session.end) applyHour(0);
-    clock.cancel(lingerT);
+    const s = session;
+    if (!s || running) return;
+    if (store.getState().hour >= s.end) applyHour(0);
     store.getState().setPhase("playing");
+    if (s.route) {
+      chaseBearing = roadHeading(s.route, store.getState().hour);
+      blendIn(VIEW_SWITCH);
+    }
     running = true;
     last = clock.now();
     raf = clock.nextFrame(loop);
@@ -222,6 +305,8 @@ export function createPlaybackSession(
         ? Math.min(MAX_SLIDER_HOUR, tripHours(route))
         : Math.min(MAX_SLIDER_HOUR, Math.max(...deps.plan.routes.map(tripHours)));
     const s: Session = { mode, route: mode === "one" ? route : null, end };
+    // Exit returns to the view from before the first playback, even after a switch of mode.
+    if (store.getState().phase === "idle") home = deps.camera.view();
     session = s;
     store.getState().start(mode, mode === "one" ? route.id : null);
     applyHour(0);
@@ -232,53 +317,62 @@ export function createPlaybackSession(
       if (session === s && store.getState().phase === "intro") resume();
     };
     const cam = deps.camera;
-    const still = deps.reduced;
     let intro: Promise<void> = Promise.resolve();
-    if (mode === "one" && !still) {
-      intro = cam.flyTo({
-        center: truckAt(route, 0).lngLat,
-        zoom: DRIVE_ZOOM,
-        pitch: DRIVE_PITCH,
-        bearing: 0,
-        padding: cam.pads().follow,
-        duration: INTRO_MS.one,
-      });
+    let ms = 0;
+    if (mode === "one") {
+      chaseBearing = roadHeading(route, 0);
+      const pose = poseAt(route, 0, store.getState().cameraView);
+      const { duration, easing } = motion(DRIVE_START);
+      ms = duration;
+      const target = { ...pose, padding: cam.pads().follow };
+      intro = duration > 0 ? cam.flyTo({ ...target, duration, easing }) : cam.jumpTo(target);
     } else if (cam.overview) {
-      // Play all, and Drive with reduced motion: the camera stays at the overview.
       // MapLibre adds the map's own padding (the follow pad after a Drive) to the fit's, and
       // skips a fit that no longer fits; clear it first.
       void cam.jumpTo({ padding: cam.pads().zero });
+      const { duration, easing } = motion(PLAY_ALL_START);
+      ms = duration;
       intro = cam.fitBounds(cam.overview, {
         padding: cam.pads().cine,
         pitch: 0,
         bearing: 0,
-        duration: still ? 0 : INTRO_MS.all,
+        duration,
+        easing,
       });
     }
     void intro.then(go);
-    introT = clock.after(INTRO_FALLBACK_MS[mode], go);
+    introT = clock.after(ms + SETTLE_SLACK_MS, go);
+  }
+
+  /** The camera view changed: ease into it (inside the frame loop while playing). */
+  function onCameraView() {
+    if (session?.mode !== "one" || store.getState().phase !== "playing") return;
+    if (running) blendIn(VIEW_SWITCH);
+    else easeToView(VIEW_SWITCH);
   }
 
   /** The slider moved the hour: pause, keep the session, cut the intro short. */
-  function onStore(state: { phase: string; hour: number }, prev: { phase: string; hour: number }) {
+  function onStore(state: PlaybackState, prev: PlaybackState) {
     const s = session;
     if (!s) return;
     if (state.phase === "idle" && prev.phase !== "idle") {
       // Reset from outside (a new Trip plan): drop the session.
       session = null;
-      pause();
-      clearTimers();
+      home = null;
+      stopAll();
       return sync();
     }
+    if (state.cameraView !== prev.cameraView) onCameraView();
     if (state.hour === prev.hour || state.hour === ownHour) return;
     pause();
-    clock.cancel(lingerT);
     if (state.phase === "intro") {
       clock.cancel(introT);
       void deps.camera.jumpTo({});
       store.getState().setPhase("playing");
     }
     if (state.hour > s.end) applyHour(s.end);
+    blend = null;
+    if (s.route) chaseBearing = roadHeading(s.route, store.getState().hour);
     follow(store.getState().hour);
     sync();
   }
@@ -307,7 +401,7 @@ export function createPlaybackSession(
     },
     exit() {
       if (session) return endSession();
-      if (store.getState().phase === "outro") store.getState().stop();
+      if (store.getState().phase === "outro") finish();
     },
     configure(next) {
       deps = next;
@@ -318,10 +412,11 @@ export function createPlaybackSession(
       return () => {
         unsubscribe();
         unlisten();
-        clock.cancelFrame(raf);
-        running = false;
-        clearTimers();
+        stopAll();
       };
     },
   };
 }
+
+/** For tests: the follow camera's fixed values. */
+export const FOLLOW = { DRIVE_ZOOM, DRIVE_PITCH, ROUTE_VIEW_ZOOM } as const;

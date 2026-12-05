@@ -6,9 +6,9 @@ import { useTripStore } from "@/features/trip-form/trip-store";
 import { RecentTripList } from "@/features/trip-history/recent-trip-list";
 
 /**
- * The Recommendation card before there is a Trip to plan. A skeleton here would promise a
+ * The Recommendation card before a Trip is submitted. A skeleton here would promise a
  * plan that is not loading, so it says what will appear and lists Recent trips and the
- * Demo presets.
+ * Demo presets. A Recent trip only fills the Trip; a Demo preset fills it and plans it.
  */
 export function NoTripYet() {
   const applyPreset = useApplyPreset();
@@ -23,9 +23,7 @@ export function NoTripYet() {
         <h2 className="text-[17px] leading-tight font-bold text-balance">No trip yet</h2>
       </div>
       <p className="text-sm text-pretty text-muted-foreground">
-        {needs === "load"
-          ? "Enter the Load weight to plan this trip. The Route to take shows here with the reason it won."
-          : "Pick an origin and a destination, or start from a demo trip. The Route to take shows here with the reason it won."}
+        {NEEDS_COPY[needs ?? "plan"]} The Route to take shows here with the reason it won.
       </p>
       <RecentTripList />
       <section aria-labelledby="demo-presets" className="flex flex-col gap-1.5">
@@ -61,12 +59,23 @@ export function NoTripYet() {
   );
 }
 
+type Missing = "places" | "departure" | "load";
+
+const NEEDS_COPY = {
+  places: "Pick an origin and a destination, or start from a demo trip.",
+  departure: "Set the Departure time to plan this trip.",
+  load: "Enter the Load weight to plan this trip.",
+  plan: "Press Plan Trip to plan this trip.",
+} as const satisfies Record<Missing | "plan", string>;
+
 /** What the Trip still lacks before it can be planned. */
 function missingInput(s: {
   origin: unknown;
   destination: unknown;
+  departureLocal: string | null;
   loadLb: number | null;
-}): "places" | "load" | null {
+}): Missing | null {
   if (!s.origin || !s.destination) return "places";
+  if (s.departureLocal === null) return "departure";
   return s.loadLb === null ? "load" : null;
 }

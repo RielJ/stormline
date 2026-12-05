@@ -1,0 +1,38 @@
+[
+  {
+    "label": "Springfield, IL",
+    "lat": 39.7817,
+    "lon": -89.6501,
+    "country": "US"
+  },
+  {
+    "label": "Springfield, MO",
+    "lat": 37.209,
+    "lon": -93.2923,
+    "country": "US"
+  },
+  {
+    "label": "Springfield, MA",
+    "lat": 42.1015,
+    "lon": -72.5898,
+    "country": "US"
+  },
+  {
+    "label": "Springfield, OH",
+    "lat": 39.9242,
+    "lon": -83.8088,
+    "country": "US"
+  },
+  {
+    "label": "Springfield, OR",
+    "lat": 44.0462,
+    "lon": -123.022,
+    "country": "US"
+  },
+  {
+    "label": "Springfield, VA",
+    "lat": 38.7893,
+    "lon": -77.1872,
+    "country": "US"
+  }
+]

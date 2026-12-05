@@ -12,6 +12,7 @@
     "build": "pnpm --filter frontend build",
     "typecheck": "pnpm --filter frontend typecheck && uv run --directory backend mypy .",
     "lint": "pnpm --filter frontend lint && uv run --directory backend ruff check . && uv run --directory backend ruff format --check .",
+    "lint:fix": "pnpm --filter frontend lint:fix && uv run --directory backend ruff check --fix . && uv run --directory backend ruff format .",
     "test": "pnpm run test:unit && pnpm run test:api",
     "test:unit": "pnpm --filter frontend test:unit",
     "test:api": "uv run --directory backend pytest",
@@ -19,6 +20,7 @@
     "test:e2e:smoke": "pnpm --filter frontend exec playwright test --project=chromium e2e/gpu.spec.ts e2e/preset.spec.ts e2e/load-weight.spec.ts e2e/slider.spec.ts",
     "test:e2e:full": "pnpm --filter frontend exec playwright test --project=chromium",
     "test:e2e:all": "pnpm --filter frontend exec playwright test",
+    "test:e2e:cross": "pnpm --filter frontend exec playwright test --project=firefox --project=webkit",
     "gen:types": "bash scripts/gen-types.sh",
     "types:check": "bash scripts/gen-types.sh --check"
   },

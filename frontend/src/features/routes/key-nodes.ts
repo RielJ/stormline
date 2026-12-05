@@ -211,3 +211,24 @@ export function keyNodes(route: PlanRoute): KeyNode[] {
   cache.set(route, nodes);
   return nodes;
 }
+
+/**
+ * The Checkpoint a key node opens: its own for an end or a change of Risk level, the one
+ * nearest its mile for a Rest stop.
+ */
+export function keyNodeCheckpointIndex(route: PlanRoute, node: KeyNode): number {
+  if ("checkpoint" in node) {
+    const index = route.checkpoints.indexOf(node.checkpoint);
+    if (index >= 0) return index;
+  }
+  let best = 0;
+  let bestFar = Number.POSITIVE_INFINITY;
+  route.checkpoints.forEach((cp, k) => {
+    const far = Math.abs(cp.distance_mi - node.mile);
+    if (far < bestFar) {
+      best = k;
+      bestFar = far;
+    }
+  });
+  return best;
+}

@@ -49,7 +49,7 @@ export function formatHours(hours: number): string {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-/** The weather a Checkpoint reports, as the live tag and drive bubble show it. */
+/** The weather a Checkpoint reports, as the live tag and Truck card show it. */
 export type TruckWeather = {
   wind: string;
   /** Only above 0.05 in/hr, as in the approved prototype. */

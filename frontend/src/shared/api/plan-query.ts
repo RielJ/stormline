@@ -1,23 +1,35 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { apiPost } from "@/shared/api/client";
 import type { PlanRequest } from "@/shared/api/types";
 
+/** One explicit planning action: its unique id and the request it sends. */
+export type PlanSubmission = { readonly id: number; readonly request: PlanRequest };
+
+/** Every Trip plan query's key starts with this (Reset removes them all). */
+export const PLAN_QUERY_ROOT = ["plan"] as const;
+
 /**
- * The Trip plan for a complete request; idle while `request` is null.
- * Keeps the previous plan on screen while a new one loads, but not once the Trip is
- * incomplete (a reset or a cleared field): then nothing is loading to replace it.
+ * The Trip plan for a submitted snapshot; idle while `submission` is null.
+ *
+ * The key is the submission, not the Trip: editing the Trip changes nothing here, and every
+ * planning action (even of an unchanged Trip) is a new key and exactly one new request. No
+ * previous data is kept, so a re-plan never shows the old Trip plan. A submission's plan
+ * never goes stale; only Retry (`refetch`) asks again.
  */
-export function usePlanQuery(request: PlanRequest | null) {
-  return useQuery({
-    queryKey: ["plan", request],
+export function planQueryOptions(submission: PlanSubmission | null) {
+  return queryOptions({
+    queryKey: [...PLAN_QUERY_ROOT, submission?.id ?? null, submission?.request ?? null],
     queryFn: ({ signal }) => {
-      if (!request) throw new Error("usePlanQuery ran without a request");
-      return apiPost("/api/plan", request, signal);
+      if (!submission) throw new Error("usePlanQuery ran without a submission");
+      return apiPost("/api/plan", submission.request, signal);
     },
-    enabled: request !== null,
-    placeholderData: request ? keepPreviousData : undefined,
-    staleTime: 5 * 60 * 1000,
+    enabled: submission !== null,
+    staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
+}
+
+export function usePlanQuery(submission: PlanSubmission | null) {
+  return useQuery(planQueryOptions(submission));
 }

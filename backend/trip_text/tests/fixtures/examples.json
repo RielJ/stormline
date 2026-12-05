@@ -1,0 +1,285 @@
+{
+  "now": "2026-12-03T06:00:00-06:00",
+  "examples": [
+    {
+      "kind": "core",
+      "text": "woodridge to denver, 42000 lb, now",
+      "extraction": {
+        "origin": "woodridge",
+        "destination": "denver",
+        "load_value": 42000.0,
+        "load_unit": "lb",
+        "departure_in_minutes": 0.0,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "chicago to dallas 35k lb leave 6pm",
+      "extraction": {
+        "origin": "chicago",
+        "destination": "dallas",
+        "load_value": 35000.0,
+        "load_unit": "lb",
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": "18:00",
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "chicago to toronto 9000 kg tomorrow",
+      "extraction": {
+        "origin": "chicago",
+        "destination": "toronto",
+        "load_value": 9000.0,
+        "load_unit": "kg",
+        "departure_in_minutes": null,
+        "departure_day": "tomorrow",
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "woodridge to denver 42k leave tonight",
+      "extraction": {
+        "origin": "woodridge",
+        "destination": "denver",
+        "load_value": 42000.0,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": "today",
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "Haul 42,000 lb from Woodridge, IL to Denver, CO tomorrow at 6 AM",
+      "extraction": {
+        "origin": "Woodridge, IL",
+        "destination": "Denver, CO",
+        "load_value": 42000.0,
+        "load_unit": "lb",
+        "departure_in_minutes": null,
+        "departure_day": "tomorrow",
+        "departure_date": null,
+        "departure_time": "06:00",
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "18 t from Toronto, ON to Montreal in 2 hours",
+      "extraction": {
+        "origin": "Toronto, ON",
+        "destination": "Montreal",
+        "load_value": 18.0,
+        "load_unit": "t",
+        "departure_in_minutes": 120.0,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "Deliver 20 tons to Atlanta from Nashville at noon",
+      "extraction": {
+        "origin": "Nashville",
+        "destination": "Atlanta",
+        "load_value": 20.0,
+        "load_unit": "ton",
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": "12:00",
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "core",
+      "text": "origin: Fargo, ND destination: Winnipeg, MB load 12000",
+      "extraction": {
+        "origin": "Fargo, ND",
+        "destination": "Winnipeg, MB",
+        "load_value": 12000.0,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "advanced",
+      "text": "Woodridge IL to Denver CO, 42k lb, leave tomorrow 8am, every 50 miles, 3 hours driven, 1.5 since break, HOS on",
+      "extraction": {
+        "origin": "Woodridge IL",
+        "destination": "Denver CO",
+        "load_value": 42000.0,
+        "load_unit": "lb",
+        "departure_in_minutes": null,
+        "departure_day": "tomorrow",
+        "departure_date": null,
+        "departure_time": "08:00",
+        "interval_value": 50.0,
+        "interval_unit": "mi",
+        "hos": "on",
+        "hos_driven_h": 3.0,
+        "hos_since_break_h": 1.5,
+        "units": null
+      }
+    },
+    {
+      "kind": "advanced",
+      "text": "Toronto to Montreal, 40 km sampling, metric units, without hours of service",
+      "extraction": {
+        "origin": "Toronto",
+        "destination": "Montreal",
+        "load_value": null,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": 40.0,
+        "interval_unit": "km",
+        "hos": "off",
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": "metric"
+      }
+    },
+    {
+      "kind": "advanced",
+      "text": "30000 kg from Leavenworth, KS -> Pickens, SC on Dec 5 at 14:00, sample every 50 mi, no HOS",
+      "extraction": {
+        "origin": "Leavenworth, KS",
+        "destination": "Pickens, SC",
+        "load_value": 30000.0,
+        "load_unit": "kg",
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": "2026-12-05",
+        "departure_time": "14:00",
+        "interval_value": 50.0,
+        "interval_unit": "mi",
+        "hos": "off",
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "advanced",
+      "text": "Empty truck from Reno to Boise Friday 9am, driven 4 hours, 2h since break",
+      "extraction": {
+        "origin": "Reno",
+        "destination": "Boise",
+        "load_value": 0.0,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": "friday",
+        "departure_date": null,
+        "departure_time": "09:00",
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": 4.0,
+        "hos_since_break_h": 2.0,
+        "units": null
+      }
+    },
+    {
+      "kind": "missing",
+      "text": "Plan a trip",
+      "extraction": {
+        "origin": null,
+        "destination": null,
+        "load_value": null,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    },
+    {
+      "kind": "missing",
+      "text": "from Woodridge to Denver",
+      "extraction": {
+        "origin": "Woodridge",
+        "destination": "Denver",
+        "load_value": null,
+        "load_unit": null,
+        "departure_in_minutes": null,
+        "departure_day": null,
+        "departure_date": null,
+        "departure_time": null,
+        "interval_value": null,
+        "interval_unit": null,
+        "hos": null,
+        "hos_driven_h": null,
+        "hos_since_break_h": null,
+        "units": null
+      }
+    }
+  ]
+}

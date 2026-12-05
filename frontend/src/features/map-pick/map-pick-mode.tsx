@@ -1,55 +1,139 @@
-import { CircleAlert, Crosshair, LoaderCircle, MapPin } from "lucide-react";
-import type { MapMouseEvent } from "maplibre-gl";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Marker, useMap } from "react-map-gl/maplibre";
+import type { MapMouseEvent, Map as MaplibreMap } from "maplibre-gl";
+import { useCallback, useEffect, useEffectEvent } from "react";
+import { AnimatePresence } from "motion/react";
+import { useMap } from "react-map-gl/maplibre";
 
 import { apiGet } from "@/shared/api/client";
-import { Button } from "@/shared/ui/button";
-import { useMapPickStore, type PickField } from "@/features/map-pick/map-pick-store";
+import type { LonLat, Place } from "@/shared/api/types";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
+import { boundsOf } from "@/shared/map/bounds";
+import { useMapCamera, type MapCamera } from "@/shared/map/map-camera";
+import { createSequenceController } from "@/shared/motion/sequence";
+import { useVeil } from "@/shared/motion/veil";
+import { EndpointPins, SnapGuide } from "@/features/map-pick/endpoint-pins";
 import { lookupErrorMessage } from "@/features/map-pick/lookup-error";
-import { checkPickPoint } from "@/features/map-pick/pick-point";
-import { useSelectPlace } from "@/features/trip-form/use-select-place";
+import { PickingPill } from "@/features/map-pick/picking-pill";
+import {
+  CONFIRM_PIN,
+  START_PICKING,
+  cameraMotion,
+  stepOf,
+} from "@/features/map-pick/pick-sequences";
+import {
+  backToTrip,
+  formatCoordinate,
+  oppositeOf,
+  pickAt,
+  usePickStore,
+  type PickField,
+} from "@/features/map-pick/pick-store";
+import { PinConfirmation } from "@/features/map-pick/pin-confirmation";
+import {
+  ROAD_SOURCE_LAYER,
+  SNAP_MAX_PX,
+  nearestRoadPoint,
+  type RoadPoint,
+} from "@/features/map-pick/road-snap";
+import { nextIncompleteField, useEditorStore } from "@/features/trip-editor/editor-store";
+import { editTrip, useTripStore } from "@/features/trip-form/trip-store";
 
-type PickStatus =
-  | { kind: "aim" }
-  | { kind: "locating"; lat: number; lon: number }
-  | { kind: "rejected"; message: string; lat: number; lon: number };
+/** A moderate regional zoom: a state or two across, never street level. */
+const REGIONAL_ZOOM = 6;
+/** Where a current-location fix is shown: a town and its main roads. */
+const LOCATION_ZOOM = 11;
+/** A snap closer than this is the pin itself (just snapped): nothing to offer. */
+const MIN_SNAP_M = 1;
 
-/** Rendered inside `<Map>`: while "Choose on map" is on, the next map click sets the field. */
+/**
+ * Endpoint picking on the map, rendered inside `<Map>`: the endpoint pins, the snap guide,
+ * the pin's confirmation and, during a session, the picking pill and the map's click
+ * handling. Clicks, drags and snaps use coordinates only; confirming sends one reverse
+ * lookup. Nothing here ever plans.
+ */
 export function MapPickMode() {
-  const field = useMapPickStore((s) => s.field);
-  // Keyed by field, so switching from origin to destination starts over.
-  return field ? <Picking key={field} field={field} /> : null;
+  const field = usePickStore((s) => s.field);
+  const ended = usePickStore((s) => s.ended);
+  const confirm = useConfirmPin();
+  return (
+    <>
+      <EndpointPins onConfirm={confirm} />
+      <SnapGuide />
+      <PinConfirmation onConfirm={confirm} />
+      {field ? <Picking key={field} field={field} /> : null}
+      {/* The pill morphs out of the editor and back into it (pick-sequences). */}
+      <AnimatePresence custom={ended}>
+        {field ? (
+          <PickingPill key={field} field={field} onConfirm={confirm} onBack={backToTrip} />
+        ) : null}
+      </AnimatePresence>
+    </>
+  );
 }
 
+/** The `transportation` layers the base map has drawn, or none (a blank style). */
+function roadLayerIds(map: MaplibreMap): string[] {
+  return (map.getStyle()?.layers ?? []).flatMap((layer) =>
+    "source-layer" in layer && layer["source-layer"] === ROAD_SOURCE_LAYER ? [layer.id] : [],
+  );
+}
+
+/**
+ * The road point to offer for `pin`, from rendered features near it only: no tile is
+ * fetched and no API called. Null without loaded road geometry.
+ */
+function loadedRoadPoint(map: MaplibreMap, pin: LonLat): RoadPoint | null {
+  const layers = roadLayerIds(map);
+  if (layers.length === 0) return null;
+  const at = map.project(pin);
+  const roads = map.queryRenderedFeatures(
+    [
+      [at.x - SNAP_MAX_PX, at.y - SNAP_MAX_PX],
+      [at.x + SNAP_MAX_PX, at.y + SNAP_MAX_PX],
+    ],
+    { layers },
+  );
+  const point = nearestRoadPoint(pin, roads, (position) => {
+    const { x, y } = map.project(position);
+    return { x, y };
+  });
+  return point && point.distanceM >= MIN_SNAP_M ? point : null;
+}
+
+/** True for a click on a marker (a pin, its confirmation), which is not a map click. */
+function onMarker(event: MapMouseEvent): boolean {
+  const target = event.originalEvent.target;
+  return target instanceof Element && target.closest(".maplibregl-marker") !== null;
+}
+
+/** A session's map side: the veil and camera at the start, map clicks, Escape, the snap. */
 function Picking({ field }: { field: PickField }) {
   const map = useMap().current?.getMap();
-  const stop = useMapPickStore((s) => s.stop);
-  const selectPlace = useSelectPlace();
-  const [status, setStatus] = useState<PickStatus>({ kind: "aim" });
-  const pending = useRef<AbortController | null>(null);
+  const camera = useMapCamera();
+  const { hide: hideVeil } = useVeil();
 
-  const pick = useEffectEvent((lat: number, lon: number, onWater: boolean) => {
-    const check = checkPickPoint({ lat, lon, onWater });
-    if (!check.ok) {
-      setStatus({ kind: "rejected", message: check.message, lat, lon });
-      return;
-    }
-    pending.current?.abort();
-    const request = new AbortController();
-    pending.current = request;
-    setStatus({ kind: "locating", lat, lon });
-    apiGet("/api/geocode/reverse", { lat: lat.toFixed(5), lon: lon.toFixed(5) }, request.signal)
-      .then((place) => {
-        if (request.signal.aborted) return;
-        void selectPlace(field, { label: place.label, lat: place.lat, lon: place.lon });
-        stop();
-      })
-      .catch((error: unknown) => {
-        if (request.signal.aborted) return;
-        setStatus({ kind: "rejected", message: lookupErrorMessage(error), lat, lon });
-      });
+  const findSnap = useEffectEvent(() => {
+    const { pin, dragging, lastMove } = usePickStore.getState();
+    if (!map || !pin || dragging || lastMove === "snap") return;
+    usePickStore.getState().setSnap(loadedRoadPoint(map, pin));
   });
+
+  // The session starts: the veil lifts and the camera eases toward the fixed endpoint (or
+  // a location fix). A user pan or zoom stops the ease (MapLibre).
+  const begin = useEffectEvent(() => {
+    hideVeil({ durationMs: stepOf(START_PICKING, "veil").duration });
+    const motion = cameraMotion(stepOf(START_PICKING, "camera"));
+    const { pin, source } = usePickStore.getState();
+    const opposite = useTripStore.getState().draft?.[oppositeOf(field)] ?? null;
+    if (pin && source.kind === "location") {
+      void camera.easeTo({ center: pin, zoom: LOCATION_ZOOM, ...motion });
+    } else if (opposite) {
+      void camera.easeTo({ center: [opposite.lon, opposite.lat], zoom: REGIONAL_ZOOM, ...motion });
+    }
+  });
+
+  useEffect(() => {
+    begin();
+  }, []);
 
   useEffect(() => {
     if (!map) return;
@@ -57,81 +141,114 @@ function Picking({ field }: { field: PickField }) {
     container.classList.add("map-picking");
     // MapLibre fires `click` only for a press without a drag, so panning still works.
     const onClick = (e: MapMouseEvent) => {
-      const onWater = map.queryRenderedFeatures(e.point).some((f) => f.sourceLayer === "water");
-      pick(e.lngLat.lat, e.lngLat.lng, onWater);
+      if (onMarker(e) || usePickStore.getState().confirming) return;
+      pickAt(map, [e.lngLat.lng, e.lngLat.lat], "click");
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || usePickStore.getState().confirming) return;
       e.preventDefault();
-      stop();
+      backToTrip();
     };
+    const onIdle = () => findSnap();
     map.on("click", onClick);
+    map.on("idle", onIdle);
     document.addEventListener("keydown", onKey);
+    const unsubscribe = usePickStore.subscribe((now, before) => {
+      if (now.pin !== before.pin || now.dragging !== before.dragging) findSnap();
+    });
+    findSnap();
     return () => {
       container.classList.remove("map-picking");
       map.off("click", onClick);
+      map.off("idle", onIdle);
       document.removeEventListener("keydown", onKey);
-      pending.current?.abort();
+      unsubscribe();
     };
-  }, [map, stop]);
+  }, [map]);
 
-  return (
-    <>
-      {status.kind === "aim" ? null : (
-        <Marker longitude={status.lon} latitude={status.lat} anchor="bottom">
-          <MapPin
-            aria-hidden
-            className={
-              status.kind === "locating"
-                ? "size-7 fill-primary/20 text-primary"
-                : "size-7 fill-muted text-muted-foreground"
-            }
-          />
-        </Marker>
-      )}
-      <div
-        data-testid="map-pick-banner"
-        className="floating-card absolute top-4 left-1/2 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-3 py-2 pr-2 pl-3.5 text-sm"
-      >
-        <p role="status" className="flex min-w-0 items-center gap-2">
-          <PickMessage field={field} status={status} />
-        </p>
-        <Button type="button" variant="outline" size="sm" onClick={stop}>
-          Cancel
-        </Button>
-      </div>
-    </>
-  );
+  return null;
 }
 
-function PickMessage({ field, status }: { field: PickField; status: PickStatus }) {
-  switch (status.kind) {
-    case "aim":
-      return (
-        <>
-          <Crosshair aria-hidden className="size-4 flex-none text-primary" />
-          <span>
-            Click the map to set the <b>{field}</b>
-            <span className="text-muted-foreground max-md:hidden"> · Esc to cancel</span>
-          </span>
-        </>
-      );
-    case "locating":
-      return (
-        <>
-          <LoaderCircle
-            aria-hidden
-            className="size-4 flex-none animate-spin text-primary motion-reduce:animate-none"
-          />
-          <span>Finding the nearest road…</span>
-        </>
-      );
-    case "rejected":
-      return (
-        <>
-          <CircleAlert aria-hidden className="size-4 flex-none text-destructive" />
-          <span>{status.message}</span>
-        </>
-      );
+/** A confirmed pin's label until its reverse lookup names the place. */
+function pinLabel(pin: LonLat): string {
+  return `Pin at ${formatCoordinate(pin)}`;
+}
+
+/**
+ * Names a confirmed pin with one reverse lookup. The label becomes "Near {place}" only if
+ * the endpoint is still that pin; the coordinate never moves. A failure keeps the
+ * coordinate and leaves a note under the field.
+ */
+async function nameConfirmedPin(field: PickField, place: Place): Promise<void> {
+  try {
+    const found = await apiGet("/api/geocode/reverse", {
+      lat: place.lat.toFixed(5),
+      lon: place.lon.toFixed(5),
+    });
+    if (useTripStore.getState().draft?.[field] !== place) return;
+    editTrip({ [field]: { ...place, label: `Near ${found.label}` } });
+  } catch (error) {
+    if (useTripStore.getState().draft?.[field] !== place) return;
+    useEditorStore.getState().setPlaceNote({
+      field,
+      lat: place.lat,
+      lon: place.lon,
+      message: lookupErrorMessage(error),
+    });
   }
+}
+
+/** Frames the endpoints: both with padding, or the one point at a regional zoom. */
+function frameEndpoints(camera: MapCamera): Promise<void> {
+  const draft = useTripStore.getState().draft;
+  const motion = cameraMotion(stepOf(CONFIRM_PIN, "camera"));
+  const places = [draft?.origin, draft?.destination].filter((p): p is Place => !!p);
+  const bounds = places.length === 2 ? boundsOf(places.map((p): LonLat => [p.lon, p.lat])) : null;
+  if (bounds) return camera.fitBounds(bounds, { padding: camera.pads().idle, ...motion });
+  const only = places[0];
+  if (!only) return Promise.resolve();
+  return camera.easeTo({ center: [only.lon, only.lat], zoom: REGIONAL_ZOOM, ...motion });
+}
+
+/** Ends the session and returns to the editor on the next incomplete field. */
+function returnToEditor(): void {
+  usePickStore.getState().stop("confirm");
+  const draft = useTripStore.getState().draft;
+  if (draft) useEditorStore.getState().highlight(nextIncompleteField(draft));
+}
+
+/**
+ * **Set as origin** / **Set as destination** (pill, pin confirmation, Enter on the pin):
+ * commits the provisional coordinate to the editor draft, starts exactly one reverse
+ * lookup, frames the endpoints and, at 60 percent of that move, returns to the editor.
+ */
+function useConfirmPin(): () => void {
+  const camera = useMapCamera();
+  const reducedMotion = usePrefersReducedMotion();
+
+  return useCallback(() => {
+    const { field, pin, confirming } = usePickStore.getState();
+    if (!field || !pin || confirming) return;
+    const place: Place = { label: pinLabel(pin), lat: pin[1], lon: pin[0] };
+    usePickStore.getState().confirm();
+    useEditorStore.getState().setPlaceNote(null);
+    editTrip({ [field]: place });
+    useEditorStore.getState().clearSearch(field);
+    void nameConfirmedPin(field, place);
+    void frameEndpoints(camera);
+
+    let returned = false;
+    const controller = createSequenceController({
+      sequence: CONFIRM_PIN,
+      reducedMotion,
+      onFrame: (frame) => {
+        const editor = frame.find((step) => step.target === "editor");
+        if (returned || !editor || editor.progress <= 0) return;
+        returned = true;
+        returnToEditor();
+      },
+    });
+    if (reducedMotion) controller.skipToEnd();
+    else void controller.play();
+  }, [camera, reducedMotion]);
 }

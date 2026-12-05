@@ -16,11 +16,16 @@ import {
 } from "@/features/routes/route-focus";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
+/** Hover previews (the Route summary) run only on a device with a fine hovering pointer. */
+export const HOVER_PREVIEW_QUERY = "(hover: hover) and (pointer: fine)";
+
 /**
  * The one Route focus store. Views write intents (`hover`, `leave`, `select`, …) and read the
  * answers through the hooks below; the driven Route comes from the playback store.
  */
-export const routeFocusStore = createRouteFocusStore(() => usePlaybackStore.getState());
+export const routeFocusStore = createRouteFocusStore(() => usePlaybackStore.getState(), {
+  canPreview: () => typeof window !== "undefined" && window.matchMedia(HOVER_PREVIEW_QUERY).matches,
+});
 
 // A new origin or destination is a new Trip: back to the Recommended route.
 useTripStore.subscribe((trip, prev) => {

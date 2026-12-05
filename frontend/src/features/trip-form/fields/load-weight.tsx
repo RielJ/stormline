@@ -9,7 +9,7 @@ import {
 } from "@/shared/ui/input-group";
 import { Label } from "@/shared/ui/label";
 import { useUnits } from "@/shared/units/units-store";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 
 type WeightUnit = "lb" | "kg";
 
@@ -47,8 +47,7 @@ function parseLb({ text, unit }: { text: string; unit: WeightUnit }): number | n
  * good value stays in the Trip.
  */
 export function LoadWeight() {
-  const loadLb = useTripStore((s) => s.loadLb);
-  const setTrip = useTripStore((s) => s.setTrip);
+  const loadLb = useEditedTrip((t) => t.loadLb);
   const unit: WeightUnit = useUnits().weightUnit;
   // Text being typed; null shows the stored weight.
   const [draft, setDraft] = useState<string | null>(null);
@@ -65,13 +64,13 @@ export function LoadWeight() {
     if (draft === null) return;
     if (draft.trim() === "") {
       // Clearing the field clears the weight; the Trip waits for a new one.
-      setTrip({ loadLb: null });
+      editTrip({ loadLb: null });
       setDraft(null);
       return;
     }
     const lb = parseLb({ text: draft, unit });
     if (lb === null) return;
-    setTrip({ loadLb: lb });
+    editTrip({ loadLb: lb });
     setDraft(null);
   }
 

@@ -14,9 +14,13 @@ import {
   type RouteFocusStore,
 } from "./route-focus.ts";
 
-/** Routes A, B and C; B is recommended. */
+/** Routes A, B and C, with known weather; B is recommended. */
 const PLAN = {
-  routes: [{ id: "A" }, { id: "B" }, { id: "C" }],
+  routes: ["A", "B", "C"].map((id) => ({
+    id,
+    total_time_s: 3600,
+    checkpoints: [{ risk_level: "low" }],
+  })),
   recommendation: { route_id: "B" },
 } as unknown as PlanResponse;
 

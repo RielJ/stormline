@@ -1,6 +1,6 @@
 // Fakes for playback-session.test.ts.
 import type { Bounds } from "@/shared/map/bounds";
-import type { CameraMotion, CameraTarget, MapCamera } from "@/shared/map/map-camera";
+import type { CameraMotion, CameraTarget, CameraView, MapCamera } from "@/shared/map/map-camera";
 import type { CameraPads } from "@/shared/layout/layout-metrics";
 import type { KeyPress, KeySource, PlaybackClock } from "./playback-session.ts";
 
@@ -95,6 +95,8 @@ export type FakeCamera = MapCamera & {
   calls: CameraCall[];
   /** End the moves still running (only those of `move`, if given) and let callbacks run. */
   finish: (move?: CameraMove) => Promise<void>;
+  /** Set what `view()` reports, as if the user had moved the map there. */
+  setView: (view: CameraView) => void;
 };
 
 const PAD = { top: 1, right: 1, bottom: 1, left: 1 };
@@ -108,11 +110,20 @@ export const FAKE_OVERVIEW: Bounds = [
   [0, -0.5],
   [1, 0.5],
 ];
+/** Where the fake camera starts: north-up over the overview, framed with the idle pad. */
+export const FAKE_VIEW: CameraView = {
+  center: [0.5, 0],
+  zoom: 5,
+  pitch: 0,
+  bearing: 0,
+  padding: FAKE_PADS.idle,
+};
 
 /** A camera that records each move; a move ends only when the test calls `finish`. */
 export function createFakeCamera(): FakeCamera {
   const calls: CameraCall[] = [];
   let running: { move: CameraMove; end: () => void }[] = [];
+  let current: CameraView = FAKE_VIEW;
 
   function record(move: CameraMove, target: CameraTarget, bounds?: Bounds): Promise<void> {
     calls.push(bounds ? { move, target, bounds } : { move, target });
@@ -127,6 +138,10 @@ export function createFakeCamera(): FakeCamera {
     fitBounds: (bounds, motion: CameraMotion & { maxZoom?: number } = {}) =>
       record("fitBounds", motion, bounds),
     overview: FAKE_OVERVIEW,
+    view: () => current,
+    setView: (view) => {
+      current = view;
+    },
     pads: () => FAKE_PADS,
     async finish(move) {
       const ending = running.filter((m) => !move || m.move === move);

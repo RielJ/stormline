@@ -6,6 +6,8 @@ import type { Checkpoint } from "@/shared/api/types";
 export type HoveredCheckpoint = {
   checkpoint: Checkpoint;
   routeId: string;
+  /** The Route's rank in the plan (0 is Route A). */
+  routeIndex: number;
   /** IANA zone of the origin; ETAs show in it. */
   timeZone: string;
   /** Pointer position in pixels, relative to the map container. */

@@ -2,7 +2,7 @@ import { Label } from "@/shared/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 import type { IntervalMi } from "@/shared/api/types";
 import { useUnits } from "@/shared/units/units-store";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 
 const INTERVALS = [10, 25, 50] as const satisfies readonly IntervalMi[];
 
@@ -15,8 +15,7 @@ function toInterval(value: string): IntervalMi | undefined {
  * miles; in metric the labels read the same values in km (16, 40, 80).
  */
 export function Interval() {
-  const intervalMi = useTripStore((s) => s.intervalMi);
-  const setTrip = useTripStore((s) => s.setTrip);
+  const intervalMi = useEditedTrip((t) => t.intervalMi);
   const units = useUnits();
 
   return (
@@ -32,7 +31,7 @@ export function Interval() {
         onValueChange={(value) => {
           // Radix sends "" when the pressed item is clicked again; keep the current interval.
           const next = toInterval(value);
-          if (next !== undefined) setTrip({ intervalMi: next });
+          if (next !== undefined) editTrip({ intervalMi: next });
         }}
       >
         {INTERVALS.map((mi) => (

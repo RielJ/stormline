@@ -13,14 +13,13 @@ import pytest
 from core.testing import use_providers
 from routing.schemas import LatLon
 from weather import forecast as forecast_module
-from weather.forecast import Forecast, Scenario, Use, forecast
+from weather.forecast import Forecast, Use, forecast
 from weather.providers.base import WeatherError
 from weather.providers.open_meteo import MINUTELY_WAIT_S
 from weather.schemas import HourlySeries
 
 DEPART = datetime(2026, 12, 3, 14, tzinfo=UTC)
 START, END = DEPART, DEPART + timedelta(hours=49)
-STERLING_CO = LatLon(lat=40.62, lon=-103.21)  # on I-76, in the recorded storm
 
 
 def series(provider: str) -> HourlySeries:
@@ -104,12 +103,8 @@ def live(settings):
     return settings
 
 
-def run(points: list[LatLon], use: Use, scenario: Scenario = "live") -> Forecast:
-    return asyncio.run(
-        forecast(
-            points, use=use, scenario=scenario, depart_utc=DEPART, start_utc=START, end_utc=END
-        )
-    )
+def run(points: list[LatLon], use: Use) -> Forecast:
+    return asyncio.run(forecast(points, use=use, start_utc=START, end_utc=END))
 
 
 # ---------------------------------------------------------------- Heatmap
@@ -229,20 +224,3 @@ def test_an_error_that_is_not_a_weather_error_reaches_the_caller():
 
     with use_providers(weather=Broken("broken")), pytest.raises(RuntimeError, match="bug"):
         run(grid(3), "checkpoints")
-
-
-# ---------------------------------------------------------------- Stress scenario
-
-
-@pytest.mark.parametrize("use", ["checkpoints", "heatmap"])
-def test_the_stress_scenario_beats_a_test_override(live, monkeypatch, use):
-    fakes = LiveFakes().install(monkeypatch)
-    override = FakeSource("override")
-    with use_providers(weather=override):
-        got = run([STERLING_CO], use, scenario="stress")
-
-    [storm] = got.series
-    assert storm is not None and storm.provider == "stress"
-    assert got.source == "stress"
-    assert override.calls == []
-    assert fakes.open_meteo == [] and fakes.nws == []

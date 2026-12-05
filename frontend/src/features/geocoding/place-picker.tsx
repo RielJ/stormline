@@ -1,172 +1,122 @@
-import { useState, type ReactNode } from "react";
-import { ChevronsUpDownIcon, CrosshairIcon, MapPinIcon, RotateCwIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { CrosshairIcon, LocateFixedIcon, RotateCwIcon } from "lucide-react";
+import { cn } from "cn";
 
 import { Button } from "@/shared/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@/shared/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import type { Place, Suggestion } from "@/shared/api/types";
-import {
-  MIN_QUERY_LENGTH,
-  usePlaceSuggestions,
-  type PlaceSuggestions,
-} from "@/features/geocoding/use-place-suggestions";
+import type { Place } from "@/shared/api/types";
+import type { PlaceSuggestions } from "@/features/geocoding/use-place-suggestions";
 
-type PlacePickerProps = {
+/** One row of a place menu: the actions first, then the searched places. `id` is the row's
+ * element id, for the field's `aria-activedescendant`. */
+export type PlaceOption = { id: string; key: string } & (
+  | { kind: "choose-on-map" }
+  /** `label` names the field it sets, e.g. "Use current location as origin". */
+  | { kind: "current-location"; label: string }
+  | { kind: "place"; place: Place; country: string }
+);
+
+type PlaceMenuProps = {
   id: string;
-  /** Which Trip field this picks; other features find the trigger by it (`editPlace`). */
-  field: "origin" | "destination";
-  value: Place | null;
-  placeholder: string;
-  onSelect: (place: Place) => void;
-  /** "Choose on map": the next map click sets this field instead. */
-  onChooseOnMap: () => void;
+  /** Names the list, e.g. "Origin places". */
+  label: string;
+  options: PlaceOption[];
+  result: PlaceSuggestions;
+  /** The row the arrow keys point at, or -1 for none. */
+  activeIndex: number;
+  onChoose: (option: PlaceOption) => void;
+  /** The search hint shown before a search: what Enter would do with the typed text. */
+  hint: string;
 };
 
-/** A place search (US and Canada) in a popover: type 3+ characters, pick a suggestion. */
-export function PlacePicker({
+/**
+ * A place field's menu (US and Canada): **Choose on map**, **Use current location**, then
+ * the results of the text the user explicitly searched. Focus stays in the field that opened it, which points at a
+ * row with `aria-activedescendant`.
+ */
+export function PlaceMenu({
   id,
-  field,
-  value,
-  placeholder,
-  onSelect,
-  onChooseOnMap,
-}: PlacePickerProps) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          data-trip-field={field}
-          variant="outline"
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          className="w-full justify-between font-normal"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <MapPinIcon
-              aria-hidden
-              className={value ? "text-foreground/70" : "text-muted-foreground/70"}
-            />
-            {value ? (
-              <span className="truncate">{value.label}</span>
-            ) : (
-              <span className="truncate text-muted-foreground">{placeholder}</span>
-            )}
-          </span>
-          <ChevronsUpDownIcon data-icon="inline-end" className="opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-        {/* Mounted only while open, so each search starts empty and nothing runs when closed. */}
-        <PlaceSearch
-          onSelect={(place) => {
-            onSelect(place);
-            setOpen(false);
-          }}
-          onChooseOnMap={() => {
-            setOpen(false);
-            onChooseOnMap();
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function PlaceSearch({
-  onSelect,
-  onChooseOnMap,
-}: {
-  onSelect: (place: Place) => void;
-  onChooseOnMap: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const result = usePlaceSuggestions(query);
-
-  return (
-    // The server already matched and ranked the places; cmdk must not filter them again.
-    <Command shouldFilter={false}>
-      <CommandInput
-        value={query}
-        onValueChange={setQuery}
-        placeholder="City or address in the US or Canada"
-      />
-      <CommandList>
-        <CommandGroup>
-          <CommandItem value="choose-on-map" onSelect={onChooseOnMap}>
-            <CrosshairIcon aria-hidden className="text-primary" />
-            Choose on map
-          </CommandItem>
-        </CommandGroup>
-        <CommandSeparator />
-        <SearchResults result={result} onSelect={onSelect} />
-      </CommandList>
-    </Command>
-  );
-}
-
-function SearchResults({
+  label,
+  options,
   result,
-  onSelect,
-}: {
-  result: PlaceSuggestions;
-  onSelect: (place: Place) => void;
-}) {
+  activeIndex,
+  onChoose,
+  hint,
+}: PlaceMenuProps) {
+  return (
+    <div className="flex flex-col">
+      <ul id={id} role="listbox" aria-label={label} className="flex flex-col gap-0.5 p-1">
+        {options.map((option, index) => (
+          <li
+            key={option.key}
+            id={option.id}
+            role="option"
+            aria-selected={index === activeIndex}
+            className={cn(
+              "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm select-none hover:bg-muted aria-selected:bg-muted",
+              // A gap between the actions and the places.
+              option.kind !== "place" && options[index + 1]?.kind === "place" && "mb-1",
+            )}
+            // Keep focus in the field: the row is chosen, the field stays the focus.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onChoose(option)}
+          >
+            {option.kind === "choose-on-map" ? (
+              <>
+                <CrosshairIcon aria-hidden className="size-4 text-primary" />
+                Choose on map
+              </>
+            ) : option.kind === "current-location" ? (
+              <>
+                <LocateFixedIcon aria-hidden className="size-4 text-primary" />
+                {option.label}
+              </>
+            ) : (
+              <>
+                <span className="truncate">{option.place.label}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{option.country}</span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="border-t">
+        <SearchStatus result={result} hint={hint} />
+      </div>
+    </div>
+  );
+}
+
+function SearchStatus({ result, hint }: { result: PlaceSuggestions; hint: string }) {
   switch (result.kind) {
-    case "too-short":
-      return <Hint>Type at least {MIN_QUERY_LENGTH} characters.</Hint>;
+    case "idle":
+      return <Hint>{hint}</Hint>;
     case "loading":
       return <Hint>Searching…</Hint>;
     case "unavailable":
       return (
-        <div role="alert" className="flex flex-col items-center gap-2 py-4 text-sm">
+        <div role="alert" className="flex flex-col items-center gap-2 py-3 text-sm">
           <span>{result.message}</span>
-          <Button type="button" variant="outline" size="sm" onClick={result.retry}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={result.retry}
+          >
             <RotateCwIcon data-icon="inline-start" />
             Retry
           </Button>
         </div>
       );
     case "ready":
-      if (result.suggestions.length === 0) {
-        return (
-          <CommandEmpty>
-            No places found in the US or Canada. Trips must start and end in the US or Canada.
-          </CommandEmpty>
-        );
-      }
-      return (
-        <CommandGroup>
-          {result.suggestions.map((s) => (
-            <CommandItem
-              key={suggestionKey(s)}
-              value={suggestionKey(s)}
-              onSelect={() => onSelect({ label: s.label, lat: s.lat, lon: s.lon })}
-            >
-              <span className="truncate">{s.label}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{s.country}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      );
+      return result.suggestions.length === 0 ? (
+        <Hint>
+          No places found in the US or Canada. Trips must start and end in the US or Canada.
+        </Hint>
+      ) : null;
   }
 }
 
-function suggestionKey(s: Suggestion): string {
-  return `${s.label}@${s.lat},${s.lon}`;
-}
-
 function Hint({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
+  return <p className="px-3 py-3 text-center text-xs text-muted-foreground">{children}</p>;
 }

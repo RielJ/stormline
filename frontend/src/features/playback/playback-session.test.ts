@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
 import type { PlanResponse } from "@/shared/api/types";
+import type { CameraView } from "@/shared/map/map-camera";
+import { cameraMotion, stepOf } from "@/features/routes/route-map-motion";
+import { DRIVE_START, EXIT, PLAY_ALL_START } from "./playback-motion.ts";
 import {
   createFakeCamera,
   createFakeClock,
   createFakeKeys,
   FAKE_OVERVIEW,
   FAKE_PADS,
+  FAKE_VIEW,
   type CameraCall,
 } from "./playback-session-fakes.ts";
-import { createPlaybackSession, type SessionView } from "./playback-session.ts";
+import { createPlaybackSession, FOLLOW, type SessionView } from "./playback-session.ts";
 import { createPlaybackStore, type PlaybackPhase } from "./playback-store.ts";
 import { truckAt } from "./truck-at.ts";
 import { testRoute } from "./test-route.ts";
@@ -23,9 +27,20 @@ const plan: PlanResponse = {
   notice: null,
   routes: [driven, { ...testRoute(), id: "r1", total_time_s: 20 * 3600 }],
   recommendation: { route_id: "r0", deciding_tier: null, why: [], all_no_travel: false },
+  forecast: {
+    planned_at: "2026-12-03T12:00:00Z",
+    providers: ["Fixture"],
+    updated_at: "2026-12-03T12:00:00Z",
+    stale_at: "2026-12-03T13:00:00Z",
+    coverage: 1,
+  },
 };
 const DRIVE_END = 12.5;
 const ALL_END = 20;
+/** The test road runs due east, so Chase faces bearing 90. */
+const EAST = 90;
+/** Longer than any playback camera move and its fallback. */
+const LONG_MS = 10_000;
 
 /** A session on fakes, attached, with everything the test needs to drive and watch it. */
 function setup({ reduced = false, frameMs = 16 }: { reduced?: boolean; frameMs?: number } = {}) {
@@ -70,40 +85,43 @@ async function drivePlaying(t: Harness) {
 
 /** Run frames until the playback stops on its last hour, and not a moment longer. */
 async function playToEnd(t: Harness) {
-  for (let i = 0; i < 1000 && !t.view()?.done; i += 1) await t.clock.step();
+  for (let i = 0; i < 2000 && !t.view()?.done; i += 1) await t.clock.step();
   assert.equal(t.view()?.done, true, "reached the end");
 }
 
-function assertNear(actual: number, expected: number) {
-  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≈ ${expected}`);
+function assertNear(actual: number, expected: number, message?: string) {
+  assert.ok(Math.abs(actual - expected) < 1e-6, message ?? `${actual} ≈ ${expected}`);
+}
+
+/** The last follow-camera jump. */
+function lastJump(t: Harness) {
+  const call = t.camera.calls.findLast((c) => c.move === "jumpTo" && c.target.center);
+  assert.ok(call, "a follow jump");
+  return call.target;
 }
 
 describe("playback session", () => {
-  test("Drive: intro, play, reach the end, linger, outro, idle", async () => {
+  test("Drive: flies into Chase behind the Truck, plays, and stops on the last hour", async () => {
     const t = setup();
     t.session.press("one", driven);
 
     const { mode, routeId } = t.store.getState();
     assert.deepEqual(
       { phase: t.phase(), mode, routeId, hour: t.hour() },
-      {
-        phase: "intro",
-        mode: "one",
-        routeId: "r0",
-        hour: 0,
-      },
+      { phase: "intro", mode: "one", routeId: "r0", hour: 0 },
     );
     assert.deepEqual(t.view(), { mode: "one", running: true, done: false });
+    const fly = cameraMotion(stepOf(DRIVE_START, "camera"), false);
     assert.deepEqual(t.camera.calls, [
       {
         move: "flyTo",
         target: {
           center: truckAt(driven, 0).lngLat,
-          zoom: 6.9,
-          pitch: 50,
-          bearing: 0,
+          zoom: FOLLOW.DRIVE_ZOOM,
+          pitch: FOLLOW.DRIVE_PITCH,
+          bearing: EAST,
           padding: FAKE_PADS.follow,
-          duration: 2600,
+          ...fly,
         },
       },
     ]);
@@ -112,79 +130,160 @@ describe("playback session", () => {
     assert.equal(t.phase(), "playing");
     assert.deepEqual(t.view(), { mode: "one", running: true, done: false });
 
-    await t.clock.advance(300);
+    // Past the ease from wherever the flight left the camera.
+    await t.clock.advance(1000);
     const hour = t.hour();
     assert.ok(hour > 0 && hour < DRIVE_END, `advancing: ${hour}`);
-    assert.deepEqual(t.camera.calls.at(-1), {
-      move: "jumpTo",
-      target: { center: truckAt(driven, hour).lngLat },
-    });
+    const jump = lastJump(t);
+    assert.deepEqual(jump.center, truckAt(driven, hour).lngLat);
+    assert.equal(jump.pitch, FOLLOW.DRIVE_PITCH);
+    assert.equal(jump.zoom, FOLLOW.DRIVE_ZOOM);
+    assertNear(jump.bearing ?? 0, EAST);
 
     await playToEnd(t);
     assert.equal(t.hour(), DRIVE_END);
     assert.deepEqual(t.view(), { mode: "one", running: false, done: true });
     assert.equal(t.clock.pendingFrames(), 0);
 
-    const atEnd = t.camera.calls.length;
-    await t.clock.advance(1399);
-    assert.equal(t.phase(), "playing", "lingers on the last frame");
-    assert.equal(t.view()?.done, true);
+    // It stays on the last hour with Replay until the user exits.
+    await t.clock.advance(LONG_MS);
+    assert.equal(t.phase(), "playing");
+    assert.deepEqual(t.view(), { mode: "one", running: false, done: true });
+    assert.deepEqual(t.phases, ["intro", "playing"]);
+  });
 
-    await t.clock.advance(1);
+  test("Exit returns the camera to the view from before playback, then goes idle", async () => {
+    const t = setup();
+    await drivePlaying(t);
+    await t.clock.advance(300);
+    const before = t.camera.calls.length;
+
+    t.session.exit();
     assert.equal(t.phase(), "outro");
     assert.equal(t.view(), null);
-    assert.deepEqual(t.callsFrom(atEnd), [
+    const back = cameraMotion(stepOf(EXIT, "camera"), false);
+    assert.deepEqual(t.callsFrom(before), [
       { move: "jumpTo", target: {} },
       {
         move: "easeTo",
-        target: { pitch: 0, bearing: 0, padding: FAKE_PADS.zero, duration: 500 },
+        target: {
+          center: FAKE_VIEW.center,
+          zoom: FAKE_VIEW.zoom,
+          pitch: FAKE_VIEW.pitch,
+          bearing: FAKE_VIEW.bearing,
+          padding: FAKE_VIEW.padding,
+          ...back,
+        },
       },
     ]);
 
     await t.camera.finish("easeTo");
-    assert.deepEqual(t.callsFrom(atEnd + 2), [
-      {
-        move: "fitBounds",
-        bounds: FAKE_OVERVIEW,
-        target: { padding: FAKE_PADS.idle, pitch: 0, bearing: 0, duration: 1200 },
-      },
-    ]);
-    assert.equal(t.phase(), "outro");
-
-    await t.camera.finish("fitBounds");
     assert.equal(t.phase(), "idle");
-    assert.equal(t.hour(), DRIVE_END, "stopping keeps the hour reached");
+    assert.ok(t.hour() > 0, "stopping keeps the hour reached");
     assert.deepEqual(t.phases, ["intro", "playing", "outro", "idle"]);
   });
 
-  test("the outro finishes even when its camera moves never report their end", async () => {
+  test("Exit returns to the view from before the first playback, after a switch of mode", async () => {
+    const t = setup();
+    const userView: CameraView = { ...FAKE_VIEW, center: [0.2, 0.1], zoom: 7 };
+    t.camera.setView(userView);
+    await drivePlaying(t);
+    t.camera.setView({ ...FAKE_VIEW, zoom: 3 });
+    t.session.press("all", driven);
+    await t.camera.finish("fitBounds");
+
+    t.session.exit();
+    const ease = t.camera.calls.at(-1);
+    assert.equal(ease?.move, "easeTo");
+    assert.deepEqual(ease?.target.center, userView.center);
+    assert.equal(ease?.target.zoom, userView.zoom);
+  });
+
+  test("the return finishes even when its camera move never reports its end", async () => {
     const t = setup();
     await drivePlaying(t);
     t.session.exit();
     assert.equal(t.phase(), "outro");
-    await t.clock.advance(800);
-    assert.equal(t.phase(), "outro", "levelling settles after 800 ms, then the fit starts");
-    assert.equal(t.camera.calls.at(-1)?.move, "fitBounds");
-    await t.clock.advance(1500);
+    await t.clock.advance(LONG_MS);
     assert.equal(t.phase(), "idle");
   });
 
   test("the intro falls back to a timer when the camera move never ends", async () => {
     const t = setup();
     t.session.press("one", driven);
-    await t.clock.advance(3399);
     assert.equal(t.phase(), "intro");
-    assert.equal(t.hour(), 0);
-    await t.clock.advance(1);
+    await t.clock.advance(LONG_MS);
     assert.equal(t.phase(), "playing");
-    assert.deepEqual(t.view(), { mode: "one", running: true, done: false });
+    assert.ok(t.hour() > 0);
 
     const all = setup();
     all.session.press("all", driven);
-    await all.clock.advance(1399);
     assert.equal(all.phase(), "intro");
-    await all.clock.advance(1);
+    await all.clock.advance(LONG_MS);
     assert.equal(all.phase(), "playing");
+  });
+
+  test("a user pan or zoom that stops the flight starts playback from there", async () => {
+    const t = setup();
+    t.session.press("one", driven);
+    const there: CameraView = { ...FAKE_VIEW, center: [0.3, 0.2], zoom: 4 };
+    t.camera.setView(there);
+    // MapLibre ends an interrupted flight's move: the camera promise resolves.
+    await t.camera.finish("flyTo");
+    assert.equal(t.phase(), "playing");
+    await t.clock.advance(16);
+    // The first frame starts from where the user left the camera, easing into Chase.
+    const jump = lastJump(t);
+    assert.ok(Math.abs((jump.zoom ?? 0) - there.zoom) < 0.1, `from the user's zoom: ${jump.zoom}`);
+    await t.clock.advance(1500);
+    assert.equal(lastJump(t).zoom, FOLLOW.DRIVE_ZOOM);
+  });
+
+  test("Chase and Route view switch while playing and while paused", async () => {
+    const t = setup();
+    // Slow enough that both switches finish before the Route ends.
+    t.store.getState().setSpeed(0.5);
+    await drivePlaying(t);
+    await t.clock.advance(100);
+
+    t.store.getState().setCameraView("route");
+    await t.clock.advance(1200);
+    let jump = lastJump(t);
+    assert.deepEqual(
+      { zoom: jump.zoom, pitch: jump.pitch, bearing: jump.bearing },
+      { zoom: FOLLOW.ROUTE_VIEW_ZOOM, pitch: 0, bearing: 0 },
+      "Route view: north-up and flat",
+    );
+    assert.deepEqual(jump.center, truckAt(driven, t.hour()).lngLat);
+
+    t.store.getState().setCameraView("chase");
+    await t.clock.advance(1200);
+    jump = lastJump(t);
+    assert.equal(jump.pitch, FOLLOW.DRIVE_PITCH);
+    assert.equal(jump.zoom, FOLLOW.DRIVE_ZOOM);
+
+    // Paused: the switch is one camera move to the view at the current hour.
+    t.session.press("one", driven);
+    assert.deepEqual(t.view(), { mode: "one", running: false, done: false });
+    t.store.getState().setCameraView("route");
+    const ease = t.camera.calls.at(-1);
+    assert.equal(ease?.move, "easeTo");
+    assert.deepEqual(
+      { zoom: ease?.target.zoom, pitch: ease?.target.pitch, bearing: ease?.target.bearing },
+      { zoom: FOLLOW.ROUTE_VIEW_ZOOM, pitch: 0, bearing: 0 },
+    );
+    assert.deepEqual(ease?.target.center, truckAt(driven, t.hour()).lngLat);
+  });
+
+  test("the camera view chosen before Drive is the one it flies into", async () => {
+    const t = setup();
+    t.store.getState().setCameraView("route");
+    t.session.press("one", driven);
+    const fly = t.camera.calls.at(-1);
+    assert.equal(fly?.move, "flyTo");
+    assert.equal(fly?.target.pitch, 0);
+    assert.equal(fly?.target.bearing, 0);
+    assert.equal(fly?.target.zoom, FOLLOW.ROUTE_VIEW_ZOOM);
   });
 
   test("a slider move during the intro cuts it short and pauses", async () => {
@@ -196,13 +295,12 @@ describe("playback session", () => {
     assert.equal(t.phase(), "playing");
     assert.equal(t.hour(), 5);
     assert.deepEqual(t.view(), { mode: "one", running: false, done: false });
-    assert.deepEqual(t.callsFrom(before), [
-      { move: "jumpTo", target: {} },
-      { move: "jumpTo", target: { center: truckAt(driven, 5).lngLat } },
-    ]);
+    const calls = t.callsFrom(before);
+    assert.deepEqual(calls[0], { move: "jumpTo", target: {} });
+    assert.deepEqual(calls[1]?.target.center, truckAt(driven, 5).lngLat);
 
     // Neither the fallback timer nor the intro move ending later starts the frame loop.
-    await t.clock.advance(5000);
+    await t.clock.advance(LONG_MS);
     await t.camera.finish();
     assert.equal(t.hour(), 5);
     assert.equal(t.clock.pendingFrames(), 0);
@@ -238,7 +336,7 @@ describe("playback session", () => {
     assert.equal(t.camera.calls.filter((c) => c.move === "flyTo").length, flights);
   });
 
-  test("pressing the same mode pauses and resumes, and at the end replays from hour 0", async () => {
+  test("Pause, Resume, and Replay from hour 0 at the end", async () => {
     const t = setup();
     t.session.press("one", driven);
     t.session.press("one", driven);
@@ -263,30 +361,21 @@ describe("playback session", () => {
     assert.equal(t.phase(), "playing");
     assert.ok(t.hour() < 0.1, `replays from hour 0: ${t.hour()}`);
     assert.deepEqual(t.view(), { mode: "one", running: true, done: false });
-
-    // The replay cancelled the linger: no outro 1400 ms later.
-    await t.clock.advance(1400);
-    assert.equal(t.phase(), "playing");
     assert.ok(!t.phases.includes("outro"));
   });
 
-  test("pressing the other mode ends the session without a return and starts the new one", async () => {
+  test("Play all: eases to the north-up overview and runs to the latest arrival", async () => {
     const t = setup();
     await drivePlaying(t);
     await t.clock.advance(200);
     const before = t.camera.calls.length;
 
     t.session.press("all", driven);
-    assert.ok(!t.phases.includes("outro"));
+    assert.ok(!t.phases.includes("outro"), "the other mode starts without a return");
     const { mode, routeId } = t.store.getState();
     assert.deepEqual(
       { phase: t.phase(), mode, routeId, hour: t.hour() },
-      {
-        phase: "intro",
-        mode: "all",
-        routeId: null,
-        hour: 0,
-      },
+      { phase: "intro", mode: "all", routeId: null, hour: 0 },
     );
     assert.deepEqual(t.view(), { mode: "all", running: true, done: false });
     assert.deepEqual(t.callsFrom(before), [
@@ -294,17 +383,23 @@ describe("playback session", () => {
       {
         move: "fitBounds",
         bounds: FAKE_OVERVIEW,
-        target: { padding: FAKE_PADS.cine, pitch: 0, bearing: 0, duration: 900 },
+        target: {
+          padding: FAKE_PADS.cine,
+          pitch: 0,
+          bearing: 0,
+          ...cameraMotion(stepOf(PLAY_ALL_START, "camera"), false),
+        },
       },
     ]);
 
-    // Play all runs to the latest arrival of every Route.
     await t.camera.finish("fitBounds");
+    const fitted = t.camera.calls.length;
     await playToEnd(t);
     assert.equal(t.hour(), ALL_END);
+    assert.deepEqual(t.callsFrom(fitted), [], "no follow camera in the overview");
   });
 
-  test("Exit during the outro finishes it at once", async () => {
+  test("Exit during the return finishes it at once", async () => {
     const t = setup();
     await drivePlaying(t);
     t.session.exit();
@@ -314,9 +409,9 @@ describe("playback session", () => {
     t.session.exit();
     assert.equal(t.phase(), "idle");
 
-    // The outro's camera moves ending later change nothing.
+    // The return's camera move ending later changes nothing.
     await t.camera.finish();
-    await t.clock.advance(5000);
+    await t.clock.advance(LONG_MS);
     assert.equal(t.phase(), "idle");
     assert.deepEqual(t.phases, ["intro", "playing", "outro", "idle"]);
   });
@@ -349,72 +444,94 @@ describe("playback session", () => {
     assert.equal(t.clock.pendingFrames(), 0);
 
     const before = t.camera.calls.length;
-    await t.clock.advance(5000);
+    await t.clock.advance(LONG_MS);
     assert.equal(t.hour(), 0);
     assert.equal(t.phase(), "idle");
-    assert.deepEqual(t.callsFrom(before), [], "no outro");
+    assert.deepEqual(t.callsFrom(before), [], "no return");
     assert.ok(!t.phases.includes("outro"));
   });
 
-  test("reduced motion skips the camera flights", async () => {
-    const t = setup();
-    t.session.configure({ camera: t.camera, reduced: true, plan });
+  test("reduced motion jumps into each camera view instead of flying", async () => {
+    const t = setup({ reduced: true });
 
     t.session.press("one", driven);
     assert.deepEqual(t.camera.calls, [
-      { move: "jumpTo", target: { padding: FAKE_PADS.zero } },
       {
-        move: "fitBounds",
-        bounds: FAKE_OVERVIEW,
-        target: { padding: FAKE_PADS.cine, pitch: 0, bearing: 0, duration: 0 },
+        move: "jumpTo",
+        target: {
+          center: truckAt(driven, 0).lngLat,
+          zoom: FOLLOW.DRIVE_ZOOM,
+          pitch: FOLLOW.DRIVE_PITCH,
+          bearing: EAST,
+          padding: FAKE_PADS.follow,
+        },
       },
     ]);
-
     await t.camera.finish();
     assert.equal(t.phase(), "playing");
-    await t.clock.advance(500);
-    assert.ok(t.hour() > 0);
-    assert.equal(t.camera.calls.length, 2, "no follow camera");
+    await t.clock.advance(100);
 
+    // A view switch lands on the next frame, with no easing.
+    t.store.getState().setCameraView("route");
+    await t.clock.advance(16);
+    assert.equal(lastJump(t).pitch, 0);
+    assert.equal(lastJump(t).zoom, FOLLOW.ROUTE_VIEW_ZOOM);
+
+    const before = t.camera.calls.length;
     t.session.exit();
-    assert.deepEqual(t.callsFrom(2), [
-      { move: "jumpTo", target: {} },
-      {
-        move: "fitBounds",
-        bounds: FAKE_OVERVIEW,
-        target: { padding: FAKE_PADS.idle, pitch: 0, bearing: 0, duration: 0 },
-      },
-    ]);
+    const back = t.callsFrom(before).find((c) => c.move === "easeTo");
+    assert.equal(back?.target.duration, 0);
     await t.camera.finish();
     assert.equal(t.phase(), "idle");
   });
+});
 
-  test("Drive runs faster while the truck is parked at a Rest stop", async () => {
-    // One 100 ms frame per step: 0.1 s of simulated hours.
+describe("playback speed and rests", () => {
+  // One 100 ms frame per step: 0.1 s of simulated time.
+  async function rate(t: Harness, mode: "one" | "all", from: number): Promise<number> {
+    t.store.getState().setHour(from);
+    t.session.press(mode, driven);
+    await t.clock.advance(100);
+    t.session.press(mode, driven);
+    return (t.hour() - from) / 0.1;
+  }
+
+  test("the speed multiplier scales Drive and Play all", async () => {
     const t = setup({ frameMs: 100 });
     await drivePlaying(t);
+    const atOne = await rate(t, "one", 0.5);
+    t.store.getState().setSpeed(2);
+    assertNear(await rate(t, "one", 0.5), atOne * 2);
+    t.store.getState().setSpeed(0.5);
+    assertNear(await rate(t, "one", 0.5), atOne / 2);
 
-    /** Pause at `from`, resume, run one frame: the hours it advanced. */
-    async function step(from: number) {
-      t.store.getState().setHour(from);
-      t.session.press("one", driven);
-      await t.clock.advance(100);
-      t.session.press("one", driven);
-      return t.hour() - from;
-    }
-
-    assertNear(await step(0.5), 0.22); // driving: 2.2 h/s
-    assertNear(await step(1.2), 0.9); // Break: 9 h/s
-    assertNear(await step(5), 0.9); // Off-duty: 9 h/s
-    assertNear(await step(1.7), 0.22);
-
-    // Play all keeps one speed: 3 h/s.
+    t.store.getState().setSpeed(1);
     t.session.press("all", driven);
     await t.camera.finish("fitBounds");
     t.session.press("all", driven);
-    t.store.getState().setHour(1.2);
+    const allAtOne = await rate(t, "all", 0.5);
+    t.store.getState().setSpeed(2);
+    assertNear(await rate(t, "all", 0.5), allAtOne * 2);
+  });
+
+  test("Drive fast-forwards through Hours of Service rests", async () => {
+    const t = setup({ frameMs: 100 });
+    await drivePlaying(t);
+    const driving = await rate(t, "one", 0.5);
+    const atBreak = await rate(t, "one", 1.2);
+    const offDuty = await rate(t, "one", 5);
+    assert.ok(atBreak > driving * 2, `Break ${atBreak} > driving ${driving}`);
+    assertNear(offDuty, atBreak);
+    assertNear(await rate(t, "one", 1.7), driving);
+  });
+
+  test("Play all fast-forwards only while every Truck on the road is parked", async () => {
+    const t = setup({ frameMs: 100 });
     t.session.press("all", driven);
-    await t.clock.advance(100);
-    assertNear(t.hour() - 1.2, 0.3);
+    await t.camera.finish("fitBounds");
+    t.session.press("all", driven);
+    const driving = await rate(t, "all", 0.5);
+    // Both trucks share the road and rests: both are off-duty at hour 5.
+    assert.ok((await rate(t, "all", 5)) > driving * 2);
   });
 });

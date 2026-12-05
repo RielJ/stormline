@@ -87,6 +87,8 @@ CORS_ALLOWED_ORIGINS = [o.rstrip("/") for o in _env_list("CORS_ALLOWED_ORIGINS")
 CORS_URLS_REGEX = r"^/api/.*$"
 # A Trip plan is a JSON POST, so it needs a preflight; let the browser keep it for a day.
 CORS_PREFLIGHT_MAX_AGE = 86_400
+# A 429 from POST /api/trip/interpret says when to retry; the browser shows it inline.
+CORS_EXPOSE_HEADERS = ["Retry-After"]
 
 # ---------------------------------------------------------------- client IP
 # The per-IP rate limits (geocoding.rate_limit) read REMOTE_ADDR. Behind Render it is a
@@ -168,6 +170,11 @@ else:
 # ---------------------------------------------------------------- providers
 # Keys stay server-side (spec: Hosting).
 TOMTOM_API_KEY = _env("TOMTOM_API_KEY")
+# Trip interpretation (trip_text): each remote model runs only when its credentials are
+# set; with none, the deterministic rule provider reads every Trip description.
+GROQ_API_KEY = _env("GROQ_API_KEY")
+CLOUDFLARE_ACCOUNT_ID = _env("CLOUDFLARE_ACCOUNT_ID")
+CLOUDFLARE_AI_TOKEN = _env("CLOUDFLARE_AI_TOKEN")
 
 # "fixture" (default) replays recorded responses; "live" calls the real service.
 ROUTING_PROVIDER: ProviderMode = _provider_mode("ROUTING_PROVIDER")
@@ -187,6 +194,10 @@ GEOCODE_FIXTURE_DIR = BASE_DIR / "geocoding" / "tests" / "fixtures"
 # Optional recorded hourly forecast replayed by the fixture WeatherProvider. Empty: every
 # Checkpoint is Unknown.
 WEATHER_FIXTURE_PATH = _env("WEATHER_FIXTURE_PATH")
+# Seconds after a Trip plan's forecast update time (`forecast.updated_at`) at which the
+# forecast counts as stale (`forecast.stale_at`). The 60-minute threshold is a product
+# decision; the client only compares the current time with `stale_at`.
+FORECAST_STALE_AFTER_S = int(_env("FORECAST_STALE_AFTER_S", "3600"))
 
 # Maximum concurrent in-flight HTTP requests per provider (core.http).
 PROVIDER_CONCURRENCY = {
@@ -195,6 +206,8 @@ PROVIDER_CONCURRENCY = {
     "photon": 4,
     "open_meteo": 4,
     "nws": 4,
+    "groq": 4,
+    "workers_ai": 4,
 }
 
 LOGGING = {

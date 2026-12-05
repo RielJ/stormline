@@ -1,0 +1,32 @@
+{
+  "id": "chatcmpl-0b6f7d2e-5c1a-4f0e-9a3d-2f1e8c7b6a59",
+  "object": "chat.completion",
+  "created": 1796292000,
+  "model": "openai/gpt-oss-20b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "refusal": "I'm sorry, but I can't help with that."
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "queue_time": 0.04,
+    "prompt_tokens": 512,
+    "prompt_time": 0.02,
+    "completion_tokens": 182,
+    "completion_time": 0.17,
+    "total_tokens": 694,
+    "total_time": 0.19
+  },
+  "system_fingerprint": "fp_e99e93f2ac",
+  "x_groq": {
+    "id": "req_01kd2q7r9xf0z8m3h5n6b4c2v1"
+  },
+  "service_tier": "on_demand"
+}

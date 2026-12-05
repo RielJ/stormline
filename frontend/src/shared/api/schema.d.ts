@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trip/interpret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read a Trip description into a proposal with place candidates */
+        post: operations["interpretTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/geocode/suggest": {
         parameters: {
             query?: never;
@@ -189,6 +206,40 @@ export interface components {
             snow: "low" | "moderate" | "high" | "severe" | "no_travel";
         };
         /**
+         * ForecastMeta
+         * @description Where a Trip plan's weather came from and how old it is (spec: Heatmap and forecast
+         *     source). The client never computes staleness: it compares the current time with
+         *     `stale_at`.
+         */
+        ForecastMeta: {
+            /**
+             * Planned At
+             * Format: date-time
+             * @description When this Trip plan was built (UTC)
+             */
+            planned_at: string;
+            /**
+             * Providers
+             * @description Display names of the providers that supplied at least one Checkpoint forecast, in a fixed order: "NWS", "Open-Meteo", "Fixture". Empty when none did.
+             */
+            providers: string[];
+            /**
+             * Updated At
+             * @description The oldest update time among the forecasts used: NWS's issue time, or when this backend fetched an Open-Meteo or fixture forecast. Null when no Checkpoint has forecast data.
+             */
+            updated_at: string | null;
+            /**
+             * Stale At
+             * @description updated_at plus the backend's stale threshold; null with updated_at
+             */
+            stale_at: string | null;
+            /**
+             * Coverage
+             * @description Share of Checkpoints, across every Route, whose Risk level is known
+             */
+            coverage: number;
+        };
+        /**
          * LevelMiles
          * @description Owned miles at each Risk level, Unknown included.
          */
@@ -244,6 +295,7 @@ export interface components {
              */
             routes: components["schemas"]["PlanRoute"][];
             recommendation: components["schemas"]["Recommendation"];
+            forecast: components["schemas"]["ForecastMeta"];
         };
         /** PlanRoute */
         PlanRoute: {
@@ -374,7 +426,7 @@ export interface components {
         };
         /**
          * PlanRequest
-         * @description A Trip plus Sampling interval, Hours of Service switch and scenario.
+         * @description A Trip plus Sampling interval and Hours of Service switch.
          */
         PlanRequest: {
             origin: components["schemas"]["Place"];
@@ -413,12 +465,203 @@ export interface components {
              * @default 0
              */
             hos_since_break_h: number;
+        };
+        /** InterpretResponse */
+        InterpretResponse: {
             /**
-             * Scenario
-             * @default live
+             * Request Id
+             * @description Also in the server logs for this interpretation
+             */
+            request_id: string;
+            /**
+             * Source
              * @enum {string}
              */
-            scenario: "live" | "stress";
+            source: "groq" | "workers_ai" | "rules";
+            proposal: components["schemas"]["TripProposal"];
+            origin: components["schemas"]["PlaceMatch"];
+            destination: components["schemas"]["PlaceMatch"];
+            /**
+             * From Text
+             * @description Fields whose value came from the text
+             */
+            from_text: ("origin" | "destination" | "departure_local" | "load_lb" | "interval_mi" | "hos" | "hos_driven_h" | "hos_since_break_h" | "units")[];
+            /**
+             * Missing
+             * @description Required fields the text does not give
+             */
+            missing: ("origin" | "destination" | "departure_local" | "load_lb" | "interval_mi" | "hos" | "hos_driven_h" | "hos_since_break_h" | "units")[];
+            /** Invalid */
+            invalid: components["schemas"]["InvalidField"][];
+        };
+        /** InvalidField */
+        InvalidField: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "origin" | "destination" | "departure_local" | "load_lb" | "interval_mi" | "hos" | "hos_driven_h" | "hos_since_break_h" | "units";
+            /**
+             * Message
+             * @description Safe to show the user
+             */
+            message: string;
+        };
+        /** LoadDisplay */
+        LoadDisplay: {
+            /**
+             * Value
+             * @description The load in the unit the user gave it in
+             */
+            value: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "lb" | "kg";
+        };
+        /**
+         * PlaceCandidate
+         * @description A geocoding result. Its coordinates come from the geocoding service, never a model.
+         */
+        PlaceCandidate: {
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Country
+             * @enum {string}
+             */
+            country: "US" | "CA";
+            /**
+             * Timezone
+             * @description IANA time zone at the candidate
+             */
+            timezone: string;
+            /**
+             * Departure Local
+             * @description Origin candidates only: the Departure time read in this candidate's time zone, YYYY-MM-DDTHH:mm. Null for destinations or when the text gives none.
+             */
+            departure_local: string | null;
+            /**
+             * Departure Error
+             * @description Origin candidates only: why that Departure time is invalid from here
+             */
+            departure_error: string | null;
+        };
+        /** PlaceMatch */
+        PlaceMatch: {
+            /**
+             * Text
+             * @description Place text from the interpretation
+             */
+            text: string | null;
+            /**
+             * Status
+             * @description missing: the text names no place; matched: one candidate, selected in the proposal; ambiguous: several, the user must choose; not_found: none; unavailable: location search failed
+             * @enum {string}
+             */
+            status: "missing" | "matched" | "ambiguous" | "not_found" | "unavailable";
+            /**
+             * Candidates
+             * @description Up to five, best first
+             */
+            candidates: components["schemas"]["PlaceCandidate"][];
+        };
+        /**
+         * TripProposal
+         * @description The proposed Trip. Null is unknown: missing, unresolved or invalid.
+         */
+        TripProposal: {
+            /** @description Set only when exactly one candidate matched */
+            origin: components["schemas"]["Place"] | null;
+            destination: components["schemas"]["Place"] | null;
+            /**
+             * Departure Local
+             * @description Origin-local wall clock, YYYY-MM-DDTHH:mm; for an ambiguous origin, read each candidate's departure_local
+             */
+            departure_local: string | null;
+            /**
+             * Load Lb
+             * @description Load weight in pounds, for validation
+             */
+            load_lb: number | null;
+            load_display: components["schemas"]["LoadDisplay"] | null;
+            /** Interval Mi */
+            interval_mi: (10 | 25 | 50) | null;
+            /** Hos */
+            hos: boolean | null;
+            /** Hos Driven H */
+            hos_driven_h: number | null;
+            /** Hos Since Break H */
+            hos_since_break_h: number | null;
+            /**
+             * Units
+             * @enum {string}
+             */
+            units: "us" | "metric";
+        };
+        /**
+         * RateLimitedOut
+         * @description A 429 that says when to retry. The same value is in the Retry-After header, which a
+         *     cross-origin page can read only when CORS exposes it, so the body carries it too.
+         */
+        RateLimitedOut: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "invalid_trip" | "invalid_plan_id" | "no_route" | "routing_failed" | "provider_failed" | "rate_limited" | "no_place";
+            /** Message */
+            message: string;
+            /** Field */
+            field: string | null;
+            /**
+             * Retry After S
+             * @description Seconds until the next request is allowed
+             */
+            retry_after_s: number;
+        };
+        /**
+         * AdvancedTripSettings
+         * @description The draft's current Trip details. Values the text does not mention keep these.
+         */
+        AdvancedTripSettings: {
+            /**
+             * Interval Mi
+             * @enum {integer}
+             */
+            interval_mi: 10 | 25 | 50;
+            /** Hos */
+            hos: boolean;
+            /** Hos Driven H */
+            hos_driven_h: number;
+            /** Hos Since Break H */
+            hos_since_break_h: number;
+        };
+        /** InterpretRequest */
+        InterpretRequest: {
+            /**
+             * Text
+             * @description The Trip description
+             */
+            text: string;
+            /**
+             * Now
+             * Format: date-time
+             * @description The user's current time with its offset; relative wording such as "tomorrow" or "in 2 hours" is read from it
+             */
+            now: string;
+            /**
+             * Units
+             * @description The global units preference
+             * @enum {string}
+             */
+            units: "us" | "metric";
+            advanced: components["schemas"]["AdvancedTripSettings"];
         };
         /** Suggestion */
         Suggestion: {
@@ -548,6 +791,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    interpretTrip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterpretRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterpretResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitedOut"];
                 };
             };
             /** @description Bad Gateway */

@@ -83,7 +83,7 @@ def test_the_base_url_comes_from_settings(settings):
     settings.OPEN_METEO_BASE_URL = "https://proxy.example.test/"
     # The Heatmap's provider is Open-Meteo alone; Checkpoints wrap it with the NWS fallback
     # (test_failover_provider.py).
-    provider = weather_source("heatmap", "live")
+    provider = weather_source("heatmap")
 
     assert isinstance(provider, OpenMeteoWeatherProvider)
     assert provider.base_url == "https://proxy.example.test"
@@ -243,7 +243,7 @@ def test_the_cache_key_holds_the_provider_cell_and_hour():
     provider = Replay().provider()
     key = provider._key((41.7, -88.1), 1796302800)
 
-    assert key == cache.cache_key("weather-hour", "open-meteo", 41.7, -88.1, 1796302800)
+    assert key == cache.cache_key("weather-hour-v2", "open-meteo", 41.7, -88.1, 1796302800)
     assert key != provider._key((41.7, -88.1), 1796302800 + 3600)
     assert key != provider._key((41.8, -88.1), 1796302800)
 

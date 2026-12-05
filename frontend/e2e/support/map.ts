@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { expect, type Page } from "@playwright/test";
 
 import type { Checkpoint, LonLat, PlanResponse } from "@/shared/api/types";
@@ -18,22 +20,40 @@ function mercator([lon, lat]: LonLat): Point {
 type Project = (position: LonLat) => Point;
 
 /**
- * Resolves once two screenshots of the map 250 ms apart are identical. The camera eases to the
+ * What the camera looks like now. MapLibre places every HTML marker (key-node pins, endpoint
+ * pins, the Truck card) with an inline `transform` it rewrites on each camera frame, and
+ * nothing else writes it, so the markers' transforms change exactly when the camera moves.
+ * Unlike pixels, they ignore what moves on its own, such as micro-trips and weather pockets
+ * under full motion. With no marker on the map, a screenshot of it stands in: that only
+ * happens before any pin is placed, and those specs run with reduced motion, where nothing
+ * on the map moves unless the camera does.
+ */
+async function cameraState(page: Page): Promise<string> {
+  const map = page.locator(".maplibregl-map");
+  const transforms = await map
+    .locator(".maplibregl-marker")
+    .evaluateAll((markers) => markers.map((marker) => (marker as HTMLElement).style.transform));
+  if (transforms.length > 0) return `markers:${JSON.stringify(transforms)}`;
+  const shot = await map.screenshot({ animations: "allow" });
+  return `pixels:${createHash("sha1").update(shot).digest("hex")}`;
+}
+
+/**
+ * Resolves once the camera has held still for 250 ms (`cameraState`). The camera eases to the
  * Routes over FIT_DURATION_MS; on a busy machine the ease starts late and runs long, and a
  * point projected for the final frame lands somewhere else until it ends.
  */
 export async function mapSettled(page: Page): Promise<void> {
-  const map = page.locator(".maplibregl-map");
-  let previous: Buffer | undefined;
+  let previous: string | undefined;
   await expect
     .poll(
       async () => {
-        const shot = await map.screenshot({ animations: "allow" });
-        const same = previous?.equals(shot) ?? false;
-        previous = shot;
+        const state = await cameraState(page);
+        const same = state === previous;
+        previous = state;
         return same;
       },
-      { timeout: 15_000, intervals: [250] },
+      { message: "The map camera holds still", timeout: 15_000, intervals: [250] },
     )
     .toBe(true);
 }
@@ -45,6 +65,9 @@ export async function mapSettled(page: Page): Promise<void> {
  * area, so the camera follows from the Routes and the map's size alone.
  */
 export async function projector(page: Page, plan: PlanResponse): Promise<Project> {
+  // The key-node pins show once the reveal has settled, after the camera's fit has begun, so
+  // from then on `mapSettled` follows the camera through them, never through pixels.
+  await expect(page.getByTestId("key-node-pin").first()).toBeVisible({ timeout: 15_000 });
   await mapSettled(page);
   const box = await page.locator(".maplibregl-map").boundingBox();
   const viewport = page.viewportSize();
@@ -195,13 +218,16 @@ export async function expectColorAt(
     .toBe(true);
 }
 
-/** Moves the pointer onto `checkpoint` of Route `routeId` and returns its tooltip. */
+/**
+ * Moves the pointer onto `checkpoint` and returns its tooltip, which names the Route by its
+ * card letter: `routeLetter` "A" for the plan's first Route.
+ */
 export async function hoverCheckpoint(
   page: Page,
-  { point, routeId, checkpoint }: { point: Point; routeId: string; checkpoint: Checkpoint },
+  { point, routeLetter, checkpoint }: { point: Point; routeLetter: string; checkpoint: Checkpoint },
 ) {
   const tooltip = page.getByRole("tooltip");
-  const heading = `Route ${routeId} · mile ${Math.round(checkpoint.distance_mi).toLocaleString("en-US")}`;
+  const heading = `Route ${routeLetter} · mile ${Math.round(checkpoint.distance_mi).toLocaleString("en-US")}`;
   await expect(async () => {
     // Leave and re-enter, so deck.gl picks again even if the pointer was already there.
     await page.mouse.move(point.x + 40, point.y + 40);
@@ -211,7 +237,13 @@ export async function hoverCheckpoint(
   return tooltip;
 }
 
-/** Moves the pointer off the map, so no Checkpoint is highlighted or has a tooltip. */
+/**
+ * Moves the pointer off the map, in one step, onto the Trip card: a real element outside the
+ * map container, so nothing on the map stays hovered or keeps its tooltip. (The page's
+ * corner is still the map, which fills the page under the cards.)
+ */
 export async function leaveMap(page: Page): Promise<void> {
-  await page.mouse.move(0, 0);
+  const box = await page.getByRole("region", { name: "Trip", exact: true }).boundingBox();
+  if (!box) throw new Error("The Trip card is not on the page");
+  await page.mouse.move(box.x + box.width / 2, box.y + 12);
 }

@@ -52,13 +52,15 @@ test("Seam 4: Tab reaches the form, the lanes, the slider, the play buttons and 
 }) => {
   await openApp(page);
   await planWoodridgeDenver(page);
+  // Playback waits for the first Heatmap frame; until then its buttons are disabled and skipped.
+  await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled({ timeout: 15_000 });
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   await recordFocus(page);
 
   // In page order: the Trip card, the Recommendation card, then the dock's play buttons,
   // lanes and slider. Each takes focus with a visible ring.
   const stops: [string, (f: Focus) => boolean][] = [
-    ["Load weight", (f) => f.name.includes("Load weight")],
+    ["Edit Trip", (f) => f.name === "Edit Trip"],
     ["Route A switcher", (f) => /^Route A, recommended, worst/.test(f.name)],
     ["Drive Route A", (f) => f.name.startsWith("Drive Route A")],
     ["Play all", (f) => f.name.startsWith("Play all")],
@@ -127,45 +129,4 @@ test("Seam 4: Risk levels read as text with an icon, and every data source is cr
   const creditsBox = await credits.boundingBox();
   const dockBox = await page.getByRole("region", { name: "Route timeline" }).boundingBox();
   expect(creditsBox!.y + creditsBox!.height).toBeLessThanOrEqual(dockBox!.y);
-});
-
-test("Seam 4: the Checkpoint drawer opens from Worst checkpoint, steps with ↓, shows its hour on the timeline, and Esc returns focus", async ({
-  page,
-}) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
-  const route = plan.routes.find((r) => r.id === plan.recommendation.route_id);
-  if (!route) throw new Error("no Recommended route");
-
-  const worst = page.getByRole("button", { name: /Worst checkpoint/ });
-  await worst.click();
-  const drawer = page.getByRole("dialog", { name: "Checkpoint detail" });
-  await expect(drawer).toBeVisible();
-  // The drawer shows the Checkpoint the button names, and its row has focus for ↑/↓.
-  const mile = (await worst.textContent())?.match(/mile ([\d,]+)/)?.[1];
-  expect(mile).toBeTruthy();
-  await expect(drawer).toContainText(`mile ${mile}`);
-  const position = drawer.getByText(/^Checkpoint \d+ of \d+$/);
-  const [, at, of] = (await position.textContent())?.match(/(\d+) of (\d+)/) ?? [];
-  await expect(drawer.locator("[aria-current=true]")).toBeFocused();
-
-  await page.keyboard.press("ArrowDown");
-  const k = Number(at) + 1;
-  await expect(position).toHaveText(`Checkpoint ${k} of ${of}`);
-  await expect(drawer.locator("[aria-current=true]")).toBeFocused();
-
-  // "Show this hour" moves the slider to the whole hour of that Checkpoint's ETA.
-  const checkpoint = route.checkpoints[k - 1];
-  const departs = route.checkpoints[0];
-  if (!checkpoint || !departs) throw new Error("no Checkpoint");
-  const hours = (Date.parse(checkpoint.eta_utc) - Date.parse(departs.eta_utc)) / 3_600_000;
-  await drawer.getByRole("button", { name: "Show this hour on the timeline" }).click();
-  await expect(page.getByRole("slider")).toHaveAttribute(
-    "aria-valuenow",
-    String(Math.floor(Math.min(48, hours))),
-  );
-
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
-  await expect(worst).toBeFocused();
 });

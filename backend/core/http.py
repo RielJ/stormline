@@ -88,9 +88,19 @@ class ProviderHttp:
         self.timeout_s = timeout_s
 
     async def request(
-        self, method: str, url: str, *, log_detail: str = "", **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        log_detail: str = "",
+        log_path: str | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
-        """One HTTP call. `log_detail` is appended to the log line (never put secrets in it)."""
+        """One HTTP call. `log_detail` is appended to the log line (never put secrets in it).
+
+        `log_path` replaces the URL path in the log line, for a path that holds an account
+        ID or another value that must stay out of the logs.
+        """
         async with _semaphore(self.provider):
             started = time.perf_counter()
             status: int | str = "error"
@@ -107,7 +117,7 @@ class ProviderHttp:
                     status=status,
                     latency_ms=(time.perf_counter() - started) * 1000,
                     cache_hit=False,
-                    detail=f"{method} {httpx.URL(url).path} {log_detail}".rstrip(),
+                    detail=f"{method} {log_path or httpx.URL(url).path} {log_detail}".rstrip(),
                 )
 
     async def get(self, url: str, **kwargs: Any) -> httpx.Response:

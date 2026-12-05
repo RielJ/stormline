@@ -1,0 +1,22 @@
+{
+  "id": "id-1796292000123",
+  "object": "chat.completion",
+  "created": 1796292000,
+  "model": "@cf/openai/gpt-oss-20b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The driver is going from Woodridge to Denver tomorrow morning with 42,000 lb.",
+        "reasoning_content": "Extract the fields."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1240,
+    "completion_tokens": 210,
+    "total_tokens": 1450
+  }
+}

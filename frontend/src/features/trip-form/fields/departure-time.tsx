@@ -8,7 +8,7 @@ import {
   departureWindow,
   zoneAbbreviation,
 } from "@/features/trip-form/departure-window";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 import { useNow } from "@/features/trip-form/use-now";
 
 /**
@@ -18,9 +18,8 @@ import { useNow } from "@/features/trip-form/use-now";
  */
 export function DepartureTime() {
   const id = useId();
-  const origin = useTripStore((s) => s.origin);
-  const departureLocal = useTripStore((s) => s.departureLocal);
-  const setTrip = useTripStore((s) => s.setTrip);
+  const origin = useEditedTrip((t) => t.origin);
+  const departureLocal = useEditedTrip((t) => t.departureLocal);
   const timeZone = useOriginTimeZone(origin);
   const now = useNow();
   // A draft while the person edits; null shows the Trip's value.
@@ -34,7 +33,7 @@ export function DepartureTime() {
   // An out-of-window draft stays in the field with its error and is not planned.
   const commit = () => {
     if (draft === null || draft === "" || invalid) return;
-    if (draft !== departureLocal) setTrip({ departureLocal: draft });
+    if (draft !== departureLocal) editTrip({ departureLocal: draft });
     setDraft(null);
   };
 
@@ -67,10 +66,12 @@ export function DepartureTime() {
         />
       ) : (
         // Until the origin's time zone is known, a text field says why instead of the native
-        // "mm/dd/yyyy, --:-- --" mask.
+        // "mm/dd/yyyy, --:-- --" mask. React keeps this element for the datetime field once
+        // the zone resolves, so it is controlled (empty) from the first render.
         <Input
           id={id}
           type="text"
+          value=""
           disabled
           placeholder={origin ? "Finding the origin's time zone…" : "Set once you pick an origin"}
           aria-describedby={`${id}-hint`}

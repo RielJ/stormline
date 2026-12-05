@@ -225,14 +225,19 @@ function bearing(a: LonLat, b: LonLat): number {
 const HEADING_LOOKAHEAD_MI = 4;
 
 /**
- * The road's heading at Route mile `mile`, clockwise from north: towards the point 4 miles
- * ahead. Near the destination it keeps the last 4 miles' heading.
+ * The road's heading at Route mile `mile`, clockwise from north: towards the point
+ * `lookahead` miles ahead (4 by default). Near the destination it keeps the last stretch's
+ * heading.
  */
-export function headingAt(route: PlanRoute, mile: number): number {
+export function headingAt(
+  route: PlanRoute,
+  mile: number,
+  lookahead = HEADING_LOOKAHEAD_MI,
+): number {
   const track = trackOf(route);
   const end = route.distance_mi;
-  const from = Math.max(0, Math.min(mile, end - HEADING_LOOKAHEAD_MI));
-  const to = Math.min(end, from + HEADING_LOOKAHEAD_MI);
+  const from = Math.max(0, Math.min(mile, end - lookahead));
+  const to = Math.min(end, from + lookahead);
   return bearing(
     pointAtMile(track.coords, track.cum, from),
     pointAtMile(track.coords, track.cum, to),

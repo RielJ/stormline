@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
-import { placeAboveDock, placeNear } from "./route-card-placement.ts";
+import { placeAboveDock, placeBeside, placeNear } from "./route-card-placement.ts";
 
 const container = { width: 1280, height: 800 };
 const card = { width: 320, height: 200 };
@@ -70,5 +70,44 @@ describe("placeAboveDock", () => {
   test("keeps the card 8 px inside the left and right edges", () => {
     assert.equal(placeAboveDock({ pointerX: 20, container, card, dockHeight: 232 }).x, 8);
     assert.equal(placeAboveDock({ pointerX: 1270, container, card, dockHeight: 232 }).x, 952);
+  });
+});
+
+describe("placeBeside", () => {
+  test("puts the card 18 px left of the surface, centred on the pointer", () => {
+    assert.deepEqual(
+      placeBeside({
+        pointerY: 300,
+        clear: { left: 896, right: 1264 },
+        container,
+        card,
+        dockHeight: 0,
+      }),
+      { x: 558, y: 200 },
+    );
+  });
+
+  test("goes right of the surface when its left has no room", () => {
+    assert.equal(
+      placeBeside({
+        pointerY: 300,
+        clear: { left: 100, right: 400 },
+        container,
+        card,
+        dockHeight: 0,
+      }).x,
+      418,
+    );
+  });
+
+  test("stays inside the container and above the dock", () => {
+    const placed = placeBeside({
+      pointerY: 790,
+      clear: { left: 100, right: 1100 },
+      container,
+      card,
+      dockHeight: 232,
+    });
+    assert.deepEqual(placed, { x: 952, y: 360 });
   });
 });

@@ -64,7 +64,7 @@ Every `schemas.py` already holds the full wave 1 contract. Fields a ticket has n
 Interfaces are `typing.Protocol`s in `{routing,weather,geocoding}/providers/base.py`, each with its error class (`RoutingError`, `WeatherError`, `GeocodeError`). `core/providers.py` picks the implementation from settings (`ROUTING_PROVIDER`, `WEATHER_PROVIDER`, `GEOCODE_PROVIDER`, each `fixture` by default or `live`) through these functions:
 
 - `routing_provider()`
-- `weather_provider(scenario)`, since moved: `weather.forecast` now picks the weather source per use (Checkpoints or Heatmap) and owns batching and failure
+- `weather_provider()`, since moved: `weather.forecast` now picks the weather source per use (Checkpoints or Heatmap) and owns batching and failure
 - `geocode_provider()`
 
 The fixture implementations work like this:
@@ -95,12 +95,12 @@ Shared helpers in `core/`:
 
 - **`shared/api/`**:
   - `schema.d.ts` is generated and never edited by hand.
-  - `types.ts` holds the aliases: `PlanRequest`, `PlanResponse`, `PlanRoute`, `Checkpoint`, `RestStop`, `RouteSummary`, `Recommendation`, `ProfilePoint`, `Suggestion`, `RiskLevel`, `IntervalMi`, `Scenario`, `LonLat`.
+  - `types.ts` holds the aliases: `PlanRequest`, `PlanResponse`, `PlanRoute`, `Checkpoint`, `RestStop`, `RouteSummary`, `Recommendation`, `ProfilePoint`, `Suggestion`, `RiskLevel`, `IntervalMi`, `LonLat`.
   - `client.ts`: `apiPost`, `apiGet` and `ApiRequestError`.
   - `plan-query.ts`: `usePlanQuery(request)`.
 - **`shared/map/`**: `MapShell({ layers, fitTo, children })` (MapLibre through react-map-gl, OpenFreeMap tiles, deck.gl interleaved overlay) and `boundsOf`.
 - **`app/plan-page.tsx`**: composes `useRouteLayers`, `useCheckpointLayers` and `useRestStopLayers` into the map, plus the route cards.
-- **`features/trip-form/trip-store.ts`** (Zustand `useTripStore`) holds origin, destination, departureLocal, loadLb (25,000), intervalMi (25), hos (true), scenario ("live") and hoveredRouteId. `usePlanRequest()` builds the request, or returns `null` until origin and destination are set.
+- **`features/trip-form/trip-store.ts`** (Zustand `useTripStore`) holds origin, destination, departureLocal, loadLb (25,000), intervalMi (25), hos (true) and hoveredRouteId. `usePlanRequest()` builds the request, or returns `null` until origin and destination are set.
 
 | Stub file (under `frontend/src/features/`) | Owner | Contract |
 |---|---|---|

@@ -33,6 +33,9 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${E2E_WEB_PORT}`,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Every project runs with reduced motion (spec: Testing motion). Specs that assert motion
+    // opt out with test.use({ reducedMotion: "no-preference" }).
+    reducedMotion: "reduce",
   },
   projects: [
     {
@@ -42,6 +45,17 @@ export default defineConfig({
         viewport: { width: 1280, height: 800 },
         launchOptions: { args: GPU_ARGS },
       },
+    },
+    // Firefox and WebKit only prove the app opens there: they run the @cross-browser tests.
+    {
+      name: "firefox",
+      grep: /@cross-browser/,
+      use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 800 } },
+    },
+    {
+      name: "webkit",
+      grep: /@cross-browser/,
+      use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } },
     },
   ],
   webServer: [

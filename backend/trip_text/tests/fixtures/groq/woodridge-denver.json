@@ -1,0 +1,32 @@
+{
+  "id": "chatcmpl-0b6f7d2e-5c1a-4f0e-9a3d-2f1e8c7b6a59",
+  "object": "chat.completion",
+  "created": 1796292000,
+  "model": "openai/gpt-oss-20b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"origin\": \"Woodridge, IL\", \"destination\": \"Denver, CO\", \"load_value\": 42000, \"load_unit\": \"lb\", \"departure_in_minutes\": null, \"departure_day\": \"tomorrow\", \"departure_date\": null, \"departure_time\": \"06:00\", \"interval_value\": null, \"interval_unit\": null, \"hos\": null, \"hos_driven_h\": null, \"hos_since_break_h\": null, \"units\": null}",
+        "reasoning": "Origin Woodridge, IL; destination Denver, CO; 42,000 lb; tomorrow 06:00."
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "queue_time": 0.04,
+    "prompt_tokens": 512,
+    "prompt_time": 0.02,
+    "completion_tokens": 182,
+    "completion_time": 0.17,
+    "total_tokens": 694,
+    "total_time": 0.19
+  },
+  "system_fingerprint": "fp_e99e93f2ac",
+  "x_groq": {
+    "id": "req_01kd2q7r9xf0z8m3h5n6b4c2v1"
+  },
+  "service_tier": "on_demand"
+}

@@ -50,8 +50,6 @@ async def build_heatmap(plan_id: str) -> HeatmapResponse:
         weather = await forecast(
             [LatLon(lat=c.lat, lon=c.lon) for c in grid.cells],
             use="heatmap",
-            scenario=req.scenario,
-            depart_utc=trip.depart_utc,
             start_utc=times[0],
             end_utc=times[-1] + timedelta(hours=1),
         )
@@ -82,6 +80,6 @@ async def build_heatmap(plan_id: str) -> HeatmapResponse:
 def _cache_key(req: PlanRequest) -> str:
     """Only the inputs that change the Heatmap: not the Sampling interval or HOS switch."""
     parts: dict[str, Any] = req.model_dump(
-        mode="json", include={"origin", "destination", "departure_local", "load_lb", "scenario"}
+        mode="json", include={"origin", "destination", "departure_local", "load_lb"}
     )
     return cache.cache_key(CACHE_NAMESPACE, parts)

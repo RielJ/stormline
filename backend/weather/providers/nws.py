@@ -12,7 +12,9 @@ One `hourly()` call:
    the point gets None (Unknown).
 3. Fetches each grid cell once, however many points share it, with
    `GET /gridpoints/{office}/{x},{y}`, and parses it (`weather.nws_parse`). The parsed
-   series is cached for `grid_ttl_s` (1 hour, like Open-Meteo's hours).
+   series is cached for `grid_ttl_s` (1 hour, like Open-Meteo's hours). Its `updated_at`
+   is the gridpoint's `updateTime` (when NWS issued it), or the fetch time when the
+   response has none; it is cached with the series, so a cache hit keeps the real age.
 4. Any other failure (an HTTP error, a timeout, a body the app cannot read) gives None for
    the points it affects, not an error for the whole call: NWS is the last source, so what
    it cannot answer becomes Unknown. Nothing is retried.
@@ -26,7 +28,7 @@ when any point or grid cell came from the cache.
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -47,7 +49,8 @@ POINT_TTL_S = 7 * 24 * 3600
 NOT_COVERED_TTL_S = 24 * 3600
 GRID_TTL_S = 3600
 POINT_NAMESPACE = "nws-point"
-GRID_NAMESPACE = "nws-grid"
+# v2: entries carry `updated_at`. Older entries (without it) are never read.
+GRID_NAMESPACE = "nws-grid-v2"
 
 PointKey = tuple[float, float]
 
@@ -168,7 +171,7 @@ class NwsWeatherProvider:
         for cell, series in zip(missing, fetched, strict=True):
             out[cell] = series
             if series is not None:
-                to_cache[cache_keys[cell]] = series.model_dump()
+                to_cache[cache_keys[cell]] = series.model_dump(mode="json")
         await cache.set_many(to_cache, self.grid_ttl_s)
         return out, len(cells) - len(missing)
 
@@ -176,11 +179,15 @@ class NwsWeatherProvider:
         body = await self._get(cell.path)
         if body is None or body is _NOT_COVERED:
             return None
+        fetched_at = datetime.now(UTC)
         try:
-            return parse_gridpoints(body)
+            series = parse_gridpoints(body)
         except NwsParseError as exc:
             logger.warning("provider=nws could not read %s: %s", cell.path, exc)
             return None
+        if series.updated_at is None:
+            return series.model_copy(update={"updated_at": fetched_at})
+        return series
 
     # ------------------------------------------------------------ HTTP
 

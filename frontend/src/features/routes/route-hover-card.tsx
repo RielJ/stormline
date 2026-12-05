@@ -1,9 +1,11 @@
 import { Flag, MapPin, MoveRight, Weight } from "lucide-react";
-import type { MapMouseEvent } from "maplibre-gl";
-import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { useMap } from "react-map-gl/maplibre";
+import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createStore, useStore } from "zustand";
 
 import type { Checkpoint, PlanResponse, PlanRoute, RiskLevel } from "@/shared/api/types";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
+import { cssEase } from "@/shared/motion/easing";
+import { usePointerLeavesMap } from "@/shared/map/use-pointer-leaves-map";
 import { useHoveredCheckpoint } from "@/features/checkpoints/hovered-checkpoint";
 import {
   dayClock,
@@ -14,12 +16,24 @@ import {
 import { useHoveredRestStop } from "@/features/rest-stops/hovered-rest-stop";
 import { REST_STOP_STYLES } from "@/features/rest-stops/rest-stop-style";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
-import { KeyNodeDot, KeyNodePins } from "@/features/routes/key-node-pins";
+import { KeyNodeDot } from "@/features/routes/key-node-pins";
 import { keyNodes, type KeyNode } from "@/features/routes/key-nodes";
-import { placeAboveDock, placeNear } from "@/features/routes/route-card-placement";
+import {
+  placeAboveDock,
+  placeBeside,
+  placeNear,
+  type Point,
+  type Size,
+} from "@/features/routes/route-card-placement";
 import type { RouteCardAnchor } from "@/features/routes/route-focus";
+import {
+  HOVER_SUMMARY,
+  stepOf,
+  SUMMARY_REOPEN_WINDOW_MS,
+  timingOf,
+} from "@/features/routes/route-map-motion";
 import { formatDuration, routeLabel } from "@/features/routes/route-format";
-import { routeFocusStore, useRouteCard } from "@/features/routes/use-route-focus";
+import { routeFocusStore, useRouteCard, useViewedRoute } from "@/features/routes/use-route-focus";
 import { useUnits, type Units } from "@/shared/units/units-store";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
@@ -274,21 +288,68 @@ const CardBody = memo(function CardBody({ plan, route, index }: CardBodyProps) {
         </p>
       ) : null}
       <p className="mt-1.5 border-t pt-2 text-[11.5px] text-muted-foreground/70">
-        Numbers match the pins on the map · hover a dot for Checkpoint detail
+        Numbers match the pins on the map · click a pin for Checkpoint detail
       </p>
     </>
   );
 });
 
+/** The card's top-left corner in the map container for its anchor. */
+function placeCard({
+  anchor,
+  origin,
+  container,
+  card,
+  dockHeight,
+}: {
+  anchor: RouteCardAnchor;
+  /** The map container's viewport position. */
+  origin: { left: number; top: number };
+  container: Size;
+  card: Size;
+  dockHeight: number;
+}): Point {
+  switch (anchor.kind) {
+    case "map":
+      return placeNear({ pointer: anchor, container, card, dockHeight });
+    case "dock":
+      return placeAboveDock({
+        pointerX: anchor.clientX - origin.left,
+        container,
+        card,
+        dockHeight,
+      });
+    case "page": {
+      const x = anchor.clientX - origin.left;
+      const clear = anchor.clear
+        ? { left: anchor.clear.left - origin.left, right: anchor.clear.right - origin.left }
+        : { left: x, right: x };
+      return placeBeside({
+        pointerY: anchor.clientY - origin.top,
+        clear,
+        container,
+        card,
+        dockHeight,
+      });
+    }
+    default: {
+      const _exhaustive: never = anchor;
+      return _exhaustive;
+    }
+  }
+}
+
 type PlacedCardProps = {
   anchor: RouteCardAnchor;
+  /** The fade-in's length and curve. */
+  fade: { duration: number; ease: string };
   dockHeight: number;
   label: string;
   children: ReactNode;
 };
 
 /** Positions the card beside the map pointer or above the dock, inside the map container. */
-function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
+function PlacedCard({ anchor, fade, dockHeight, label, children }: PlacedCardProps) {
   const ref = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
@@ -297,15 +358,8 @@ function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
     if (!el || !box) return;
     const container = { width: box.clientWidth, height: box.clientHeight };
     const card = { width: el.offsetWidth, height: el.offsetHeight };
-    const { x, y } =
-      anchor.kind === "map"
-        ? placeNear({ pointer: anchor, container, card, dockHeight })
-        : placeAboveDock({
-            pointerX: anchor.clientX - box.getBoundingClientRect().left,
-            container,
-            card,
-            dockHeight,
-          });
+    const origin = box.getBoundingClientRect();
+    const { x, y } = placeCard({ anchor, origin, container, card, dockHeight });
     // The fade-in keyframe animates `transform`, so the position uses `translate`. The card also has
     // `transition-none`: `duration-*` alone transitions every property, so the first position slid
     // in from the map's corner.
@@ -317,8 +371,12 @@ function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
       ref={ref}
       aria-label={`${label} summary`}
       data-testid="route-hover-card"
-      className="pointer-events-none absolute top-0 left-0 z-10 w-80 animate-in overflow-auto rounded-xl border bg-card p-3 text-[12.5px] text-card-foreground shadow-lg transition-none duration-[120ms] ease-out fade-in-0"
-      style={{ maxHeight: `calc(100% - ${dockHeight}px - 40px)` }}
+      className="pointer-events-none absolute top-0 left-0 z-10 w-80 animate-in overflow-auto rounded-xl border bg-card p-3 text-[12.5px] text-card-foreground shadow-lg transition-none fade-in-0"
+      style={{
+        maxHeight: `calc(100% - ${dockHeight}px - 40px)`,
+        animationDuration: `${fade.duration}ms`,
+        animationTimingFunction: fade.ease,
+      }}
     >
       {children}
     </section>
@@ -326,24 +384,38 @@ function PlacedCard({ anchor, dockHeight, label, children }: PlacedCardProps) {
 }
 
 /**
- * deck.gl does not report a hover end when the pointer leaves the map from over a Route (for
- * example onto the Trip card), so a MapLibre `mouseout` that leaves the map container ends it.
+ * The summary gate: the Route whose summary may show, and when the last one closed
+ * (`performance.now()`), for the quick reopen.
  */
-function useLeaveRouteWhenPointerLeavesMap(): void {
-  const map = useMap().current?.getMap();
-  useEffect(() => {
-    if (!map) return;
-    const container = map.getContainer();
-    const onOut = (event: MapMouseEvent) => {
-      const to = event.originalEvent.relatedTarget;
-      if (to instanceof Node && container.contains(to)) return;
-      routeFocusStore.leave("map");
-    };
-    map.on("mouseout", onOut);
-    return () => {
-      map.off("mouseout", onOut);
-    };
-  }, [map]);
+const summaryGate = createStore<{ readyId: string | null; closedAt: number }>(() => ({
+  readyId: null,
+  closedAt: Number.NEGATIVE_INFINITY,
+}));
+
+/**
+ * The Route whose summary may show (spec: Completed Trip plan motion): a hovered Route's
+ * summary waits for the pointer to rest (`HOVER_SUMMARY`), unless a summary is already open
+ * or one closed within `SUMMARY_REOPEN_WINDOW_MS`, which opens it at once. The highlight does
+ * not wait: the Route focus applies it.
+ */
+function useRestedRouteId(routeId: string | null, restMs: number): string | null {
+  // A layout effect, so a summary that switches Routes at once never misses a paint.
+  useLayoutEffect(() => {
+    const { readyId, closedAt } = summaryGate.getState();
+    if (routeId === null) {
+      if (readyId !== null) summaryGate.setState({ readyId: null, closedAt: performance.now() });
+      return;
+    }
+    const show = () => summaryGate.setState({ readyId: routeId });
+    const quick = performance.now() - closedAt < SUMMARY_REOPEN_WINDOW_MS;
+    if (readyId !== null || quick || restMs <= 0) {
+      show();
+      return;
+    }
+    const timer = setTimeout(show, restMs);
+    return () => clearTimeout(timer);
+  }, [routeId, restMs]);
+  return useStore(summaryGate, (s) => s.readyId);
 }
 
 type RouteHoverCardProps = {
@@ -353,27 +425,38 @@ type RouteHoverCardProps = {
 };
 
 /**
- * The summary card the Route focus shows (a Route hovered on the map, or in its dock lane),
- * with its key nodes as numbered pins on the map while no playback runs. Hidden while a
- * Checkpoint or Rest stop tooltip shows; the Route focus hides it during a Drive. Renders
- * inside `<Map>` (MapShell's `mapOverlays`).
+ * The summary card the Route focus shows (a Route hovered on the map, on its tab or in its
+ * dock lane); `RouteKeyNodes` shows the hovered Route's pins meanwhile. Hidden while a
+ * Checkpoint or Rest stop tooltip shows; the Route focus hides it during a Drive. It opens
+ * after a short rest and fades in (`useRestedRouteId`). Renders inside `<Map>` (MapShell's
+ * `mapOverlays`).
  */
 export function RouteHoverCard({ plan, dockHeight = 0 }: RouteHoverCardProps) {
-  useLeaveRouteWhenPointerLeavesMap();
-  const card = useRouteCard(plan);
+  usePointerLeavesMap(() => routeFocusStore.leave("map"));
+  const focused = useRouteCard(plan);
+  // A tab hover previews an alternative: the selected Route's tab needs no summary, because
+  // the right card's panel already shows that Route (also right after a click on the tab).
+  const viewedId = useViewedRoute(plan).route.id;
+  const fromTab = useStore(routeFocusStore, (s) => s.hovered?.source === "switcher");
+  const card = focused && fromTab && focused.routeId === viewedId ? null : focused;
   const tooltip = useHoveredCheckpoint((s) => s.hovered !== null);
   const restTooltip = useHoveredRestStop((s) => s.hovered !== null);
+  const reduced = usePrefersReducedMotion();
+  const timing = timingOf(stepOf(HOVER_SUMMARY, "summary"), reduced);
+  const readyId = useRestedRouteId(card?.routeId ?? null, timing.at);
 
   const index = card ? plan.routes.findIndex((r) => r.id === card.routeId) : -1;
   const route = plan.routes[index];
-  if (!card || !route || tooltip || restTooltip) return null;
+  if (!card || !route || card.routeId !== readyId || tooltip || restTooltip) return null;
 
   return (
-    <>
-      {card.pins ? <KeyNodePins route={route} /> : null}
-      <PlacedCard anchor={card.anchor} dockHeight={dockHeight} label={routeLabel(index)}>
-        <CardBody plan={plan} route={route} index={index} />
-      </PlacedCard>
-    </>
+    <PlacedCard
+      anchor={card.anchor}
+      fade={{ duration: timing.duration, ease: cssEase(timing.ease) }}
+      dockHeight={dockHeight}
+      label={routeLabel(index)}
+    >
+      <CardBody plan={plan} route={route} index={index} />
+    </PlacedCard>
   );
 }

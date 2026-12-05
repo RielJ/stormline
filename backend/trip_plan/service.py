@@ -12,6 +12,7 @@ ticket named in docs/seams/wave-1.md):
 7. weather at ETA  weather.forecast (Checkpoints use) + forecast_lookup.conditions_at
 8. risk            risk.rules.grade
 9. ranking         ranking.ranking.rank_routes
+10. forecast meta  trip_plan.forecast_meta.forecast_meta (providers, update time, coverage)
 
 `rebuild_trip_plan(plan_id)` runs steps 2-9 from a `plan_id` alone (ADR-0008), and
 `trip_routes(req)` runs steps 2-3 for the Heatmap's Corridor.
@@ -20,6 +21,7 @@ ticket named in docs/seams/wave-1.md):
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from django.conf import settings
 from pydantic import ValidationError
 
 from checkpoints.sampling import place_checkpoints
@@ -36,6 +38,7 @@ from routing.alternates import ensure_routes
 from routing.providers.base import RoutingError
 from routing.schemas import LatLon, Route, RouteQuery
 from trip_plan.eta import eta_at, total_time_s
+from trip_plan.forecast_meta import forecast_meta
 from trip_plan.gvw import gross_vehicle_weight_kg
 from trip_plan.plan_id import InvalidPlanId, decode_plan_id, encode_plan_id
 from trip_plan.schemas import PlanRequest, PlanResponse, PlanRoute
@@ -43,7 +46,7 @@ from trip_plan.timezone import local_to_utc, timezone_at
 from trip_plan.validation import validate_trip
 from weather.forecast import forecast
 from weather.forecast_lookup import conditions_at
-from weather.schemas import HourlySeries
+from weather.schemas import ConditionValues, HourlySeries
 
 
 @dataclass
@@ -67,14 +70,15 @@ class TripRoutes:
 async def build_trip_plan(req: PlanRequest, now: datetime | None = None) -> PlanResponse:
     now = now or datetime.now(UTC)
     validate_trip(req, now)
-    return await _build(req, encode_plan_id(req))
+    return await _build(req, encode_plan_id(req), now)
 
 
-async def rebuild_trip_plan(plan_id: str) -> PlanResponse:
+async def rebuild_trip_plan(plan_id: str, now: datetime | None = None) -> PlanResponse:
     """The Trip plan for a `plan_id` on any instance, even one with an empty cache
     (ADR-0008). `validate_trip` is skipped: the signature proves the Trip passed it when the
-    plan_id was issued, and a departure that has passed since must not break the link."""
-    return await _build(request_from_plan_id(plan_id), plan_id)
+    plan_id was issued, and a departure that has passed since must not break the link.
+    `forecast.planned_at` is the rebuild's time: the plan_id does not hold it."""
+    return await _build(request_from_plan_id(plan_id), plan_id, now or datetime.now(UTC))
 
 
 def request_from_plan_id(plan_id: str) -> PlanRequest:
@@ -102,13 +106,13 @@ async def trip_routes(req: PlanRequest) -> TripRoutes:
     return TripRoutes(timezone=tz_name, depart_utc=depart_utc, routes=routes, notice=notice)
 
 
-async def _build(req: PlanRequest, plan_id: str) -> PlanResponse:
+async def _build(req: PlanRequest, plan_id: str, now: datetime) -> PlanResponse:
     with plan_context(plan_id):
         trip = await trip_routes(req)
         depart_utc = trip.depart_utc
 
         work = [_place(route, req, depart_utc) for route in trip.routes]
-        checkpoints = await _grade_checkpoints(work, req, depart_utc)
+        checkpoints, used = await _grade_checkpoints(work, req, depart_utc)
 
         ranking = rank_routes(
             [
@@ -133,6 +137,12 @@ async def _build(req: PlanRequest, plan_id: str) -> PlanResponse:
             notice=trip.notice,
             routes=[by_id[route_id] for route_id in ranking.order],
             recommendation=ranking.recommendation,
+            forecast=forecast_meta(
+                planned_at=now,
+                used=used,
+                checkpoints=[cp for cps in checkpoints for cp in cps],
+                stale_after_s=settings.FORECAST_STALE_AFTER_S,
+            ),
         )
 
 
@@ -165,32 +175,37 @@ def _place(route: Route, req: PlanRequest, depart_utc: datetime) -> _RouteWork:
 
 async def _grade_checkpoints(
     work: list[_RouteWork], req: PlanRequest, depart_utc: datetime
-) -> list[list[Checkpoint]]:
+) -> tuple[list[list[Checkpoint]], list[HourlySeries]]:
+    """Each Route's graded Checkpoints, and the series that supplied a Checkpoint forecast
+    (one entry per such Checkpoint)."""
     points = [LatLon(lat=p.position[1], lon=p.position[0]) for w in work for p in w.placements]
     all_etas = [eta for w in work for eta in w.etas]
     weather = await forecast(
         points,
         use="checkpoints",
-        scenario=req.scenario,
-        depart_utc=depart_utc,
         start_utc=min(all_etas) - timedelta(hours=1),
         end_utc=max(all_etas) + timedelta(hours=2),
     )
     series = weather.series
 
     out: list[list[Checkpoint]] = []
+    used: list[HourlySeries] = []
     i = 0
     for w in work:
         cps: list[Checkpoint] = []
         for placement, eta in zip(w.placements, w.etas, strict=True):
-            cps.append(_checkpoint(placement, eta, series[i], req.load_lb))
+            point_series = series[i]
+            values = conditions_at(point_series, eta)
+            if values is not None and point_series is not None:
+                used.append(point_series)
+            cps.append(_checkpoint(placement, eta, values, req.load_lb))
             i += 1
         out.append(cps)
-    return out
+    return out, used
 
 
 def _checkpoint(
-    placement: CheckpointPlacement, eta: datetime, series: HourlySeries | None, load_lb: float
+    placement: CheckpointPlacement, eta: datetime, values: ConditionValues | None, load_lb: float
 ) -> Checkpoint:
     base = Checkpoint(
         position=placement.position,
@@ -198,7 +213,6 @@ def _checkpoint(
         eta_utc=eta,
         owned_mi=placement.owned_mi,
     )
-    values = conditions_at(series, eta)
     if values is None:
         return base
     g = grade(values, load_lb)

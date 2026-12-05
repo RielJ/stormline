@@ -7,9 +7,13 @@ One `hourly()` call:
    depends on which point first asked for its cell.
 2. Reads each (cell, forecast hour) from the shared cache (`core.cache`: locmem, or Redis
    when REDIS_URL is set). The key is the provider, the rounded latitude and longitude and
-   the forecast hour (its Unix time); entries expire after 1 hour.
+   the forecast hour (its Unix time); entries expire after 1 hour. Each entry holds the
+   hour's values and the time this backend fetched them (`{"at": unix_s, "v": [...]}`).
 3. Fetches every cell that misses any hour of the window, `batch_size` cells per POST to
-   `{base_url}/v1/forecast` with mph, inch and Unix-time parameters, and caches each hour.
+   `{base_url}/v1/forecast` with mph, inch and Unix-time parameters, and caches each hour
+   with the fetch time.
+   A series' `updated_at` is the oldest fetch time among its hours, so a cache hit reports
+   the forecast's real age, not the time of the request.
    `core.http` caps concurrent requests at `PROVIDER_CONCURRENCY["open_meteo"]`.
 4. Retries a POST on 429, 5xx or a failed connection after 0.5 s, 1 s and 2 s, then
    raises `WeatherError` (`weather.forecast` decides what that means for each use).
@@ -65,7 +69,8 @@ logger = logging.getLogger("weather")
 
 HTTP_PROVIDER = "open_meteo"
 FORECAST_PATH = "/v1/forecast"
-CACHE_NAMESPACE = "weather-hour"
+# v2: entries carry their fetch time. Older entries (values only) are never read.
+CACHE_NAMESPACE = "weather-hour-v2"
 CACHE_TTL_S = 3600
 # 400 Heatmap cells go out as 4 POSTs; Open-Meteo accepts up to 1,000 locations per call.
 BATCH_SIZE = 100
@@ -83,6 +88,8 @@ FORECAST_DAYS = 16
 HOUR_S = 3600
 
 Cell = tuple[float, float]
+CellHours = tuple[dict[int, HourValues], int]
+"""A cell's values by forecast hour, and the oldest fetch time among them (Unix s)."""
 Sleep = Callable[[float], Awaitable[None]]
 Jitter = Callable[[], float]
 RateLimit = Literal["minutely", "hourly", "daily"]
@@ -189,7 +196,7 @@ class OpenMeteoWeatherProvider:
             fetched = await self._fetch_cells(missing, hours)
             by_cell.update(fetched)
 
-        series = {cell: series_from_hours(hours, by_cell[cell]) for cell in cells}
+        series = {cell: _series(hours, by_cell[cell]) for cell in cells}
         return [series[cell] for cell in point_cells]
 
     # ------------------------------------------------------------ cache
@@ -199,28 +206,28 @@ class OpenMeteoWeatherProvider:
 
     async def _cached(
         self, cells: list[Cell], hours: list[int]
-    ) -> tuple[dict[Cell, dict[int, HourValues]], list[Cell]]:
+    ) -> tuple[dict[Cell, CellHours], list[Cell]]:
         """Fully cached cells with their hours, and the cells missing any hour."""
         keys = {(cell, hour): self._key(cell, hour) for cell in cells for hour in hours}
         found = await cache.get_many(list(keys.values()))
-        by_cell: dict[Cell, dict[int, HourValues]] = {}
+        by_cell: dict[Cell, CellHours] = {}
         missing: list[Cell] = []
         for cell in cells:
-            entries = {hour: found.get(keys[cell, hour]) for hour in hours}
-            if any(e is None for e in entries.values()):
+            entries = {hour: _entry(found.get(keys[cell, hour])) for hour in hours}
+            read = {h: e for h, e in entries.items() if e is not None}
+            if len(read) < len(entries):
                 missing.append(cell)
             else:
-                by_cell[cell] = {h: tuple(e or ()) for h, e in entries.items()}
+                values = {h: v for h, (v, _) in read.items()}
+                by_cell[cell] = (values, min(at for _, at in read.values()))
         return by_cell, missing
 
-    async def _fetch_cells(
-        self, cells: list[Cell], hours: list[int]
-    ) -> dict[Cell, dict[int, HourValues]]:
+    async def _fetch_cells(self, cells: list[Cell], hours: list[int]) -> dict[Cell, CellHours]:
         batches = [cells[i : i + self.batch_size] for i in range(0, len(cells), self.batch_size)]
         results = await asyncio.gather(
             *(self._fetch_batch(batch, hours) for batch in batches), return_exceptions=True
         )
-        out: dict[Cell, dict[int, HourValues]] = {}
+        out: dict[Cell, CellHours] = {}
         for result in results:
             if isinstance(result, BaseException):
                 # Batches that succeeded are cached already, so a retry costs less.
@@ -228,10 +235,9 @@ class OpenMeteoWeatherProvider:
             out.update(result)
         return out
 
-    async def _fetch_batch(
-        self, cells: list[Cell], hours: list[int]
-    ) -> dict[Cell, dict[int, HourValues]]:
+    async def _fetch_batch(self, cells: list[Cell], hours: list[int]) -> dict[Cell, CellHours]:
         body = await self._post(request_body(cells, hours[0], hours[-1]))
+        fetched_at = int(datetime.now(UTC).timestamp())
         try:
             parsed = parse_forecast(body, expected_locations=len(cells))
         except OpenMeteoParseError as exc:
@@ -240,13 +246,13 @@ class OpenMeteoWeatherProvider:
             ) from exc
 
         wanted = set(hours)
-        out: dict[Cell, dict[int, HourValues]] = {}
-        to_cache: dict[str, list[float | None]] = {}
+        out: dict[Cell, CellHours] = {}
+        to_cache: dict[str, dict[str, Any]] = {}
         for cell, series in zip(cells, parsed, strict=True):
             values = {h: v for h, v in hour_values(series).items() if h in wanted}
-            out[cell] = values
+            out[cell] = (values, fetched_at)
             for hour, row in values.items():
-                to_cache[self._key(cell, hour)] = list(row)
+                to_cache[self._key(cell, hour)] = {"at": fetched_at, "v": list(row)}
             # Hours Open-Meteo left out are not cached: the next call asks again.
         await cache.set_many(to_cache, self.cache_ttl_s)
         return out
@@ -337,6 +343,22 @@ class OpenMeteoWeatherProvider:
         if reason:
             return f"Open-Meteo (HTTP {status}): {reason}"
         return f"Open-Meteo failed (HTTP {status})."
+
+
+def _entry(raw: Any) -> tuple[HourValues, int] | None:
+    """A cached hour as (values, fetch time); None if absent or not in the v2 shape."""
+    if not isinstance(raw, dict):
+        return None
+    at, values = raw.get("at"), raw.get("v")
+    if not isinstance(at, int) or isinstance(at, bool) or not isinstance(values, list):
+        return None
+    return tuple(values), at
+
+
+def _series(hours: list[int], cell: CellHours) -> HourlySeries:
+    values, fetched_at = cell
+    series = series_from_hours(hours, values)
+    return series.model_copy(update={"updated_at": datetime.fromtimestamp(fetched_at, UTC)})
 
 
 def _as_utc(value: datetime) -> datetime:

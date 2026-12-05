@@ -9,10 +9,13 @@ File format (all keys optional):
 
 Each point gets the series of the nearest entry within `radius_deg` (max of |dlat|,
 |dlon|), else `default`, else None (Unknown). Without a path every point is None.
+
+A series' `updated_at` is the time of the `hourly()` call (when this backend "fetched" it),
+unless the file sets one.
 """
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -58,7 +61,14 @@ class FixtureWeatherProvider:
     ) -> list[HourlySeries | None]:
         self.calls.append(points)
         fixture = self._load()
-        return [self._series_for(p, fixture) for p in points]
+        fetched_at = datetime.now(UTC)
+        out: list[HourlySeries | None] = []
+        for point in points:
+            series = self._series_for(point, fixture)
+            if series is not None and series.updated_at is None:
+                series = series.model_copy(update={"updated_at": fetched_at})
+            out.append(series)
+        return out
 
     def _series_for(self, point: LatLon, fixture: _WeatherFixture) -> HourlySeries | None:
         best: tuple[float, HourlySeries] | None = None

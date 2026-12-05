@@ -6,11 +6,45 @@ export type Size = { width: number; height: number };
 /** Below this width the cards become a bottom sheet (Tailwind's `md`). */
 export const PHONE_MAX_WIDTH = 767;
 
-/** The route-lane dock's height and its gap to the window's bottom edge. */
-export const DOCK = { desktop: { height: 220, gap: 12 }, phone: { height: 150, gap: 8 } } as const;
+/**
+ * The route-lane dock's height and its gap to the window's bottom edge. A phone's dock shows
+ * every lane (`phone`, also what the layout reserves) or, below a results sheet at its peek,
+ * only the selected Route's lane (`phoneCompact`).
+ */
+export const DOCK = {
+  desktop: { height: 220, gap: 12 },
+  phone: { height: 150, gap: 8 },
+  phoneCompact: { height: 96, gap: 8 },
+} as const;
 
-/** How much of the phone sheet shows above the dock at its lowest snap. */
+/**
+ * How much of the phone sheet shows above the dock at its lowest snap: the drag handle and
+ * height buttons, the leading Route label, its reason and its total time.
+ */
 export const SHEET_PEEK = 132;
+
+/**
+ * What the full phone sheet leaves clear above it, below the top safe-area inset: the
+ * Stormline mark and the map controls (both 16 px from the top, 40 px tall) plus a gap.
+ */
+export const SHEET_TOP_CLEAR = 64;
+
+/** The phone sheet's three heights, lowest first. */
+export const SHEET_SNAPS = ["peek", "half", "full"] as const;
+export type SheetSnap = (typeof SHEET_SNAPS)[number];
+/** Each snap's height in px, measured from the sheet's bottom edge (the dock's top). */
+export type SheetHeights = Readonly<Record<SheetSnap, number>>;
+
+/**
+ * The sheet's heights for `room` px between the dock and the clear band at the top: full
+ * takes all of it, half about half, and peek `SHEET_PEEK`. A room shorter than the peek
+ * squeezes all three to it.
+ */
+export function sheetHeights(room: number): SheetHeights {
+  const full = Math.max(0, Math.round(room));
+  const peek = Math.min(SHEET_PEEK, full);
+  return { peek, half: Math.max(peek, Math.round(full / 2)), full };
+}
 
 export function isPhone(viewport: Size): boolean {
   return viewport.width <= PHONE_MAX_WIDTH;

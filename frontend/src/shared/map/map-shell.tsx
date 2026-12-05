@@ -9,6 +9,7 @@ import type { Bounds } from "@/shared/map/bounds";
 import { DeckOverlay } from "@/shared/map/deck-overlay";
 import { createMapCamera, layoutPads, MapCameraContext } from "@/shared/map/map-camera";
 import { INITIAL_VIEW, OPENFREEMAP_STYLE } from "@/shared/map/map-style";
+import { MapVeil } from "@/shared/motion/veil";
 
 type MapShellProps = {
   /** deck.gl layers, bottom first. */
@@ -74,6 +75,8 @@ export function MapShell({
           <AttributionControl position="bottom-left" compact={false} customAttribution={CREDITS} />
           <NavigationControl position="bottom-right" showCompass={false} />
           <DeckOverlay layers={layers} pickingRadius={pickingRadius} />
+          {/* Over the canvas, under markers, popups and the cards (useVeil drives it). */}
+          <MapVeil />
           {mapOverlays}
         </Map>
         {children}

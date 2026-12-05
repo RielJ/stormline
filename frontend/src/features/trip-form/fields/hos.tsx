@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
-import { useTripStore } from "@/features/trip-form/trip-store";
+import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 import { MAX_DRIVEN_H, MAX_SINCE_BREAK_H } from "@/features/trip-form/url-trip";
 
 /**
@@ -11,10 +11,9 @@ import { MAX_DRIVEN_H, MAX_SINCE_BREAK_H } from "@/features/trip-form/url-trip";
  * hours the driver has already used, which move the first Break and Off-duty period forward.
  */
 export function Hos() {
-  const hos = useTripStore((s) => s.hos);
-  const driven = useTripStore((s) => s.hosDrivenH);
-  const sinceBreak = useTripStore((s) => s.hosSinceBreakH);
-  const setTrip = useTripStore((s) => s.setTrip);
+  const hos = useEditedTrip((t) => t.hos);
+  const driven = useEditedTrip((t) => t.hosDrivenH);
+  const sinceBreak = useEditedTrip((t) => t.hosSinceBreakH);
   const switchId = useId();
   const hintId = useId();
 
@@ -26,7 +25,7 @@ export function Hos() {
           id={switchId}
           checked={hos}
           aria-describedby={hintId}
-          onCheckedChange={(checked) => setTrip({ hos: checked })}
+          onCheckedChange={(checked) => editTrip({ hos: checked })}
         />
       </div>
       {hos ? (
@@ -36,14 +35,14 @@ export function Hos() {
             value={driven}
             max={MAX_DRIVEN_H}
             describedBy={hintId}
-            onCommit={(h) => setTrip({ hosDrivenH: h, hosSinceBreakH: Math.min(sinceBreak, h) })}
+            onCommit={(h) => editTrip({ hosDrivenH: h, hosSinceBreakH: Math.min(sinceBreak, h) })}
           />
           <HoursField
             label="Since last Break"
             value={sinceBreak}
             max={Math.min(MAX_SINCE_BREAK_H, driven)}
             describedBy={hintId}
-            onCommit={(h) => setTrip({ hosSinceBreakH: h })}
+            onCommit={(h) => editTrip({ hosSinceBreakH: h })}
           />
         </div>
       ) : null}

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import type { PlanResponse } from "@/shared/api/types";
+import type { Submission } from "@/features/trip-form/trip-store";
 import { addRecentTrip, parseRecentTrips, savedAgo, type RecentTrip } from "./history.ts";
+import { recentTripFor } from "./recent-trips-store.ts";
 
 function trip(from: string, to: string, extra = "", savedAt = 0): RecentTrip {
   return {
@@ -74,4 +77,40 @@ test("saved time reads as a relative phrase", () => {
   assert.equal(savedAgo(now - 5 * 60_000, now), "5 minutes ago");
   assert.equal(savedAgo(now - 2 * 3_600_000, now), "2 hours ago");
   assert.equal(savedAgo(now - 86_400_000, now), "yesterday");
+});
+
+function submission(demo: boolean): Submission {
+  return {
+    id: 1,
+    demo,
+    request: {
+      origin: { label: "Woodridge, IL", lat: 41.747, lon: -88.0503 },
+      destination: { label: "Denver, CO", lat: 39.7392, lon: -104.9903 },
+      departure_local: "2026-12-03T08:00",
+      load_lb: 42_000,
+      interval_mi: 25,
+      hos: true,
+      hos_driven_h: 0,
+      hos_since_break_h: 0,
+    },
+  };
+}
+
+/** Only the field recentTripFor reads; the rest of a Trip plan does not matter here. */
+const PLAN = { timezone: "America/Chicago" } as PlanResponse;
+
+test("a successful user Trip plan records its Trip", () => {
+  const entry = recentTripFor({ submitted: submission(false), plan: PLAN, now: 5 });
+  assert.equal(entry?.label, "Woodridge, IL → Denver, CO");
+  assert.equal(entry?.timeZone, "America/Chicago");
+  assert.equal(entry?.savedAt, 5);
+  assert.match(entry?.search ?? "", /load=42000/);
+});
+
+test("a failed or unfinished plan never records", () => {
+  assert.equal(recentTripFor({ submitted: submission(false), plan: undefined, now: 5 }), null);
+});
+
+test("a demo session never records, even when it plans", () => {
+  assert.equal(recentTripFor({ submitted: submission(true), plan: PLAN, now: 5 }), null);
 });

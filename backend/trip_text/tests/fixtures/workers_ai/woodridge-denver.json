@@ -1,0 +1,22 @@
+{
+  "id": "id-1796292000123",
+  "object": "chat.completion",
+  "created": 1796292000,
+  "model": "@cf/openai/gpt-oss-20b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```json\n{\n  \"origin\": \"Woodridge, IL\",\n  \"destination\": \"Denver, CO\",\n  \"load_value\": 42000,\n  \"load_unit\": \"lb\",\n  \"departure_in_minutes\": null,\n  \"departure_day\": \"tomorrow\",\n  \"departure_date\": null,\n  \"departure_time\": \"06:00\",\n  \"interval_value\": null,\n  \"interval_unit\": null,\n  \"hos\": null,\n  \"hos_driven_h\": null,\n  \"hos_since_break_h\": null,\n  \"units\": null\n}\n```",
+        "reasoning_content": "Extract the fields."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1240,
+    "completion_tokens": 210,
+    "total_tokens": 1450
+  }
+}

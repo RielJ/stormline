@@ -12,7 +12,6 @@ from rest_stops.schemas import RestStopOut
 from routing.schemas import LonLat, ProfilePoint
 
 IntervalMi = Literal[10, 25, 50]
-Scenario = Literal["live", "stress"]
 
 
 class Place(BaseModel):
@@ -22,7 +21,7 @@ class Place(BaseModel):
 
 
 class PlanRequest(BaseModel):
-    """A Trip plus Sampling interval, Hours of Service switch and scenario."""
+    """A Trip plus Sampling interval and Hours of Service switch."""
 
     origin: Place
     destination: Place
@@ -41,7 +40,6 @@ class PlanRequest(BaseModel):
         default=0,
         description="Hours driven since the last 30-min Break (0-8, at most hos_driven_h)",
     )
-    scenario: Scenario = "live"
 
 
 class PlanRoute(ResponseModel):
@@ -59,9 +57,35 @@ class PlanRoute(ResponseModel):
     )
 
 
+class ForecastMeta(ResponseModel):
+    """Where a Trip plan's weather came from and how old it is (spec: Heatmap and forecast
+    source). The client never computes staleness: it compares the current time with
+    `stale_at`."""
+
+    planned_at: datetime = Field(description="When this Trip plan was built (UTC)")
+    providers: list[str] = Field(
+        description="Display names of the providers that supplied at least one Checkpoint "
+        'forecast, in a fixed order: "NWS", "Open-Meteo", "Fixture". Empty when none did.'
+    )
+    updated_at: datetime | None = Field(
+        description="The oldest update time among the forecasts used: NWS's issue time, "
+        "or when this backend fetched an Open-Meteo or fixture forecast. Null when no "
+        "Checkpoint has forecast data."
+    )
+    stale_at: datetime | None = Field(
+        description="updated_at plus the backend's stale threshold; null with updated_at"
+    )
+    coverage: float = Field(
+        ge=0,
+        le=1,
+        description="Share of Checkpoints, across every Route, whose Risk level is known",
+    )
+
+
 class PlanResponse(ResponseModel):
     plan_id: str = Field(description="Signed encoding of the request; rebuilds this plan")
     timezone: str = Field(description="IANA time zone of the origin")
     notice: str | None = None
     routes: list[PlanRoute] = Field(description="Ranked, best first")
     recommendation: Recommendation
+    forecast: ForecastMeta

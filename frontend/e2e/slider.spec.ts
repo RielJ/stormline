@@ -5,6 +5,8 @@ import { truckAt } from "@/features/playback/truck-at";
 import { openApp, planWoodridgeDenver } from "./support/app";
 import { projector, type Point } from "./support/map";
 
+test.use({ reducedMotion: "no-preference" });
+
 type Rgb = [number, number, number];
 
 /** The page's colours in a 3×3 square around `point`. */
@@ -128,10 +130,10 @@ test("E2E 2: dragging the slider to 24 h changes the Heatmap and moves the Truck
   await page.getByRole("button", { name: "Drive Route A" }).click();
   const pause = page.getByRole("button", { name: "Pause" });
   await expect(pause).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("drive-bubble")).toBeVisible();
+  await expect(page.getByTestId("truck-card")).toBeVisible();
   await expect(page.getByRole("button", { name: "Exit playback" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("drive-bubble")).toHaveCount(0);
+  await expect(page.getByTestId("truck-card")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Drive Route A" })).toHaveAttribute(
     "aria-pressed",
     "false",

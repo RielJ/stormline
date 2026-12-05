@@ -28,6 +28,11 @@ def main(argv: list[str]) -> None:
             "GEOCODE_PROVIDER": "fixture",
             "WEATHER_PROVIDER": "fixture",
             "WEATHER_FIXTURE_PATH": str(WEATHER_FIXTURE),
+            # No Trip interpretation models: E2E reads every description with the rules,
+            # even when the shell exports these keys.
+            "GROQ_API_KEY": "",
+            "CLOUDFLARE_ACCOUNT_ID": "",
+            "CLOUDFLARE_AI_TOKEN": "",
         }
     )
     sys.path.insert(0, str(BACKEND_DIR))
@@ -39,10 +44,12 @@ def main(argv: list[str]) -> None:
     django.setup()
     from core.testing import RECORDED_NOW
     from geocoding import rate_limit
+    from trip_text import rate_limit as interpret_rate_limit
 
-    # Every Playwright worker calls from 127.0.0.1, so the per-IP limit would throttle
+    # Every Playwright worker calls from 127.0.0.1, so the per-IP limits would throttle
     # the suite itself: a fast run plans more than 60 trips a minute.
     rate_limit.LIMIT = 1_000_000
+    interpret_rate_limit.LIMIT = 1_000_000
 
     with time_machine.travel(RECORDED_NOW, tick=True):
         # No autoreload: the reloader would restart the server in a child process,

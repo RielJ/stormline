@@ -2,7 +2,9 @@ import { X } from "lucide-react";
 
 import type { PlanResponse } from "@/shared/api/types";
 import { Button } from "@/shared/ui/button";
-import { usePlaybackStore } from "@/features/playback/playback-store";
+import { resting } from "@/features/playback/playback-speed";
+import { usePlaybackStore, type PlaybackState } from "@/features/playback/playback-store";
+import { truckAt } from "@/features/playback/truck-at";
 import { formatDuration, routeLabel } from "@/features/routes/route-format";
 import { useUnits } from "@/shared/units/units-store";
 
@@ -12,6 +14,18 @@ type StatusPillProps = {
 };
 
 /**
+ * "Fast-forwarding rest" while every played Truck still on the road is parked for an Hours
+ * of Service rest, which the playback speeds through; else null.
+ */
+function restNote(plan: PlanResponse, s: PlaybackState): string | null {
+  if (s.phase !== "playing") return null;
+  const played = s.mode === "one" ? plan.routes.filter((r) => r.id === s.routeId) : plan.routes;
+  const trucks = played.map((route) => truckAt(route, s.hour).kind);
+  if (!resting(trucks)) return null;
+  return trucks.includes("off_duty") ? "Fast-forwarding off-duty rest" : "Fast-forwarding break";
+}
+
+/**
  * The status pill while a playback runs (v6 `.v6-cine`): what plays, Esc and ✕ to end it.
  * Shown from the intro until the camera is back at the overview.
  */
@@ -19,6 +33,7 @@ export function StatusPill({ plan, onExit }: StatusPillProps) {
   const active = usePlaybackStore((s) => s.phase !== "idle");
   const mode = usePlaybackStore((s) => s.mode);
   const routeId = usePlaybackStore((s) => s.routeId);
+  const rest = usePlaybackStore((s) => restNote(plan, s));
   const units = useUnits();
   if (!active) return null;
 
@@ -41,7 +56,18 @@ export function StatusPill({ plan, onExit }: StatusPillProps) {
         <span aria-hidden className="status-pill-dot size-2 flex-none rounded-full bg-red-600" />
         <span role="status" className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
           <b className="text-base font-bold">{title}</b>
-          <span className="truncate text-[13px] text-muted-foreground max-md:hidden">{detail}</span>
+          {rest ? (
+            <span
+              data-testid="playback-rest"
+              className="truncate text-[13px] font-medium text-primary"
+            >
+              {rest}
+            </span>
+          ) : (
+            <span className="truncate text-[13px] text-muted-foreground max-md:hidden">
+              {detail}
+            </span>
+          )}
         </span>
         <kbd
           aria-hidden

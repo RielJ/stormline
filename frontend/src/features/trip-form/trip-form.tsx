@@ -1,23 +1,17 @@
 import { DepartureTime } from "@/features/trip-form/fields/departure-time";
-import { Hos } from "@/features/trip-form/fields/hos";
-import { Interval } from "@/features/trip-form/fields/interval";
 import { LoadWeight } from "@/features/trip-form/fields/load-weight";
 import { OriginDestination } from "@/features/trip-form/fields/origin-destination";
-import { useUrlSync } from "@/features/trip-form/url-sync";
-import { StressScenarioField } from "@/features/stress-scenario/stress-scenario-field";
 
-/** The Trip form shell. Each field is a separate file owned by one ticket. */
+/**
+ * The Trip editor's main fields, bound to the editor draft: places, Departure time and
+ * Load weight. Each field is a separate file. Enter commits a value but never plans.
+ */
 export function TripForm() {
-  useUrlSync();
-
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
+    <div className="flex flex-col gap-4">
       <OriginDestination />
       <DepartureTime />
       <LoadWeight />
-      <Interval />
-      <Hos />
-      <StressScenarioField />
-    </form>
+    </div>
   );
 }

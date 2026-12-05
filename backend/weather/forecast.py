@@ -1,24 +1,25 @@
 """Forecast: how Checkpoints and the Heatmap get their hourly forecasts (ADR-0002).
 
-One call takes points, a time window, the use (`checkpoints` or `heatmap`) and the Trip's
-scenario and Departure time. It returns a series per point (None = Unknown) and a report
-of the batches that failed. The WeatherProvider classes are adapters behind it; this
-module alone decides which of them a caller gets and what their failures mean.
+One call takes points, a time window and the use (`checkpoints` or `heatmap`). It returns
+a series per point (None = Unknown) and a report of the batches that failed. The
+WeatherProvider classes are adapters behind it; this module alone decides which of them a
+caller gets and what their failures mean.
+
+Every Trip plan asks the operator-configured source for the latest forecast at each
+Checkpoint's ETA, and the Heatmap for its timeline. A driver cannot pick another source.
+Missing data is Unknown, never recorded or made-up weather.
 
 Source (`weather_source`), in order:
 
-1. The Stress scenario always replays the recorded storm, moved so that it meets the Trip
-   leaving at `depart_utc`, whatever WEATHER_PROVIDER or a test override says: it is a
-   fixed recording, offline and the same everywhere.
-2. A test override (`core.testing.use_providers(weather=...)`), as is, for either use.
-3. WEATHER_PROVIDER=live: Open-Meteo.
+1. A test override (`core.testing.use_providers(weather=...)`), as is, for either use.
+2. WEATHER_PROVIDER=live: Open-Meteo.
    - Checkpoints fall over to NWS for the whole call once Open-Meteo has given up and
      raised WeatherError. They never wait out a 429, so POST /api/plan stays fast.
    - The Heatmap uses Open-Meteo alone, never NWS: a fallback for 400 cells would spend
      NWS's quota on a map layer (decided with the user, ticket 11). It waits out
      Open-Meteo's per-minute limit once (ticket 15): the Heatmap loads in the background,
      so a minute's wait beats grey cells.
-4. Otherwise the fixture (WEATHER_FIXTURE_PATH).
+3. Otherwise the fixture (WEATHER_FIXTURE_PATH).
 
 Failure (`forecast`):
 
@@ -47,10 +48,8 @@ from weather.providers.failover import FailoverWeatherProvider
 from weather.providers.fixture import FixtureWeatherProvider
 from weather.providers.nws import NwsWeatherProvider
 from weather.providers.open_meteo import MINUTELY_WAIT_S, OpenMeteoWeatherProvider
-from weather.providers.stress import StressWeatherProvider
 from weather.schemas import HourlySeries
 
-Scenario = Literal["live", "stress"]
 Use = Literal["checkpoints", "heatmap"]
 
 HEATMAP_BATCH = 100
@@ -86,12 +85,10 @@ async def forecast(
     points: Sequence[LatLon],
     *,
     use: Use,
-    scenario: Scenario,
-    depart_utc: datetime,
     start_utc: datetime,
     end_utc: datetime,
 ) -> Forecast:
-    weather = weather_source(use, scenario, depart_utc)
+    weather = weather_source(use)
     batches = _batches(list(points), use)
     results = await asyncio.gather(
         *(weather.hourly(batch, start_utc=start_utc, end_utc=end_utc) for batch in batches),
@@ -120,14 +117,8 @@ def _batches(points: list[LatLon], use: Use) -> list[list[LatLon]]:
     return [points[i : i + HEATMAP_BATCH] for i in range(0, len(points), HEATMAP_BATCH)]
 
 
-def weather_source(
-    use: Use, scenario: Scenario = "live", depart_utc: datetime | None = None
-) -> WeatherProvider:
-    """The WeatherProvider for a use and scenario (see the module docstring)."""
-    if scenario == "stress":
-        if depart_utc is None:
-            raise ValueError("the Stress scenario needs the Departure time")
-        return StressWeatherProvider(depart_utc=depart_utc)
+def weather_source(use: Use) -> WeatherProvider:
+    """The WeatherProvider for a use (see the module docstring)."""
     if overrides.weather is not None:
         return overrides.weather
     if settings.WEATHER_PROVIDER == "live":

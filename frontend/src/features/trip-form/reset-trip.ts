@@ -1,17 +1,22 @@
-import { useMapPickStore } from "@/features/map-pick/map-pick-store";
+import type { QueryClient } from "@tanstack/react-query";
+
+import { PLAN_QUERY_ROOT } from "@/shared/api/plan-query";
+import { usePickStore } from "@/features/map-pick/pick-store";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { routeFocusStore } from "@/features/routes/use-route-focus";
-import { DEFAULT_TRIP, useTripStore } from "@/features/trip-form/trip-store";
+import { useTripStore } from "@/features/trip-form/trip-store";
 
 /**
- * Back to the empty start: every Trip input at its default, no plan, no playback and a
- * bare URL. Global settings (units) are not Trip inputs and stay.
+ * Back to the empty start, inside the planner: every Trip input at its default, no
+ * submitted Trip, recovery copy or draft, no cached Trip plan, no playback and a bare URL.
+ * It asks the editor for Describe mode (`requestedMode`). Global settings (units) are not
+ * Trip inputs and stay.
  */
-export function resetTrip(): void {
+export function resetTrip({ queryClient }: { queryClient: QueryClient }): void {
   usePlaybackStore.getState().reset();
-  useMapPickStore.getState().stop();
-  const trip = useTripStore.getState();
-  trip.setTrip(DEFAULT_TRIP);
+  usePickStore.getState().stop();
+  useTripStore.getState().resetSession();
+  queryClient.removeQueries({ queryKey: PLAN_QUERY_ROOT });
   routeFocusStore.clearSelection();
   routeFocusStore.dropHover();
   const { pathname, hash } = window.location;

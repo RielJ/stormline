@@ -17,10 +17,24 @@ export type CameraMotion = {
   bearing?: number;
   /** Length of the move in milliseconds; 0 jumps. Ignored by `jumpTo`. */
   duration?: number;
+  /**
+   * The move's curve, an `EASES[name].fn` from `shared/motion/easing`. MapLibre's default
+   * when left out. Ignored by `jumpTo`.
+   */
+  easing?: (t: number) => number;
 };
 
 /** Where the camera goes. Options left out keep their current value. */
 export type CameraTarget = CameraMotion & { center?: LonLat; zoom?: number };
+
+/** Where the camera is now: everything a later move needs to come back to it. */
+export type CameraView = {
+  center: LonLat;
+  zoom: number;
+  pitch: number;
+  bearing: number;
+  padding: { top: number; right: number; bottom: number; left: number };
+};
 
 /**
  * The map camera, for components rendered inside MapShell (ticket 12's Drive and Play
@@ -39,6 +53,8 @@ export type MapCamera = {
   fitBounds: (bounds: Bounds, motion?: CameraMotion & { maxZoom?: number }) => Promise<void>;
   /** The box MapShell frames for the current Trip plan (its `fitTo`), or null before one. */
   overview: Bounds | null;
+  /** The camera as it is now, or null before the map has loaded. Read-only. */
+  view: () => CameraView | null;
   /**
    * The paddings that keep the layout's cards, dock and status pill clear, for the window
    * and map as they are now. The idle and cine pads are shrunk to fit a narrow map.
@@ -55,6 +71,7 @@ type MaplibreCamera = {
   bearing?: number;
   padding?: Padding;
   duration?: number;
+  easing?: (t: number) => number;
   maxZoom?: number;
 };
 
@@ -70,7 +87,7 @@ function toPadding(padding: CameraPadding): Padding {
  */
 function maplibreCamera(
   target: CameraTarget & { maxZoom?: number },
-  { withDuration }: { withDuration: boolean },
+  { animated }: { animated: boolean },
 ): MaplibreCamera {
   const options: MaplibreCamera = {};
   if (target.center !== undefined) options.center = target.center;
@@ -79,7 +96,8 @@ function maplibreCamera(
   if (target.bearing !== undefined) options.bearing = target.bearing;
   if (target.padding !== undefined) options.padding = toPadding(target.padding);
   if (target.maxZoom !== undefined) options.maxZoom = target.maxZoom;
-  if (withDuration && target.duration !== undefined) options.duration = target.duration;
+  if (animated && target.duration !== undefined) options.duration = target.duration;
+  if (animated && target.easing !== undefined) options.easing = target.easing;
   return options;
 }
 
@@ -127,21 +145,33 @@ export function createMapCamera(map: MaplibreMap | null, overview: Bounds | null
   return {
     flyTo: (target) =>
       moveAndWait(map, (loaded, eventData) =>
-        loaded.flyTo(maplibreCamera(target, { withDuration: true }), eventData),
+        loaded.flyTo(maplibreCamera(target, { animated: true }), eventData),
       ),
     easeTo: (target) =>
       moveAndWait(map, (loaded, eventData) =>
-        loaded.easeTo(maplibreCamera(target, { withDuration: true }), eventData),
+        loaded.easeTo(maplibreCamera(target, { animated: true }), eventData),
       ),
     jumpTo: (target) =>
       moveAndWait(map, (loaded, eventData) =>
-        loaded.jumpTo(maplibreCamera(target, { withDuration: false }), eventData),
+        loaded.jumpTo(maplibreCamera(target, { animated: false }), eventData),
       ),
     fitBounds: (bounds, motion = {}) =>
       moveAndWait(map, (loaded, eventData) =>
-        loaded.fitBounds(bounds, maplibreCamera(motion, { withDuration: true }), eventData),
+        loaded.fitBounds(bounds, maplibreCamera(motion, { animated: true }), eventData),
       ),
     overview,
+    view: () => {
+      if (!map) return null;
+      const center = map.getCenter();
+      const { top = 0, right = 0, bottom = 0, left = 0 } = map.getPadding();
+      return {
+        center: [center.lng, center.lat],
+        zoom: map.getZoom(),
+        pitch: map.getPitch(),
+        bearing: map.getBearing(),
+        padding: { top, right, bottom, left },
+      };
+    },
     pads: () => layoutPads(map),
   };
 }

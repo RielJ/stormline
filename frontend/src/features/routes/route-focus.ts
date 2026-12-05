@@ -3,13 +3,24 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
+import { leadingRoute } from "@/features/recommendation/leading-route";
 
 /** Where the Route summary card is anchored. */
 export type RouteCardAnchor =
   /** A pointer on the map, in px from the map container's top-left corner. */
   | { kind: "map"; x: number; y: number }
   /** A pointer over the Route's dock lane: its viewport x (`MouseEvent.clientX`). */
-  | { kind: "dock"; clientX: number };
+  | { kind: "dock"; clientX: number }
+  /**
+   * A pointer anywhere else on the page (a Route tab): its viewport position, and optionally
+   * the viewport span of the surface it is over, which the card keeps clear of.
+   */
+  | {
+      kind: "page";
+      clientX: number;
+      clientY: number;
+      clear?: { left: number; right: number };
+    };
 
 /**
  * Where a hover comes from. A leave clears only a hover from its own source, so the map
@@ -49,7 +60,7 @@ export type RouteFocus = {
    * Recommended route. Nothing is hovered during a Drive.
    */
   emphasis: RouteEmphasis;
-  /** The Recommended route (its line keeps the white casing whatever its emphasis). */
+  /** The leading Route: the Recommended route, or the fastest one with no weather. */
   recommended: boolean;
   /** The Route a Drive follows. */
   driven: boolean;
@@ -91,8 +102,16 @@ export function selectionLocked(playback: PlaybackView): boolean {
 }
 
 /**
- * The Route the cards, lanes and Drive show: the selected one while the plan has it, else
- * the Recommended route (v6 `viewed`).
+ * The Route the result surfaces lead with: the Recommended route, or the fastest one when
+ * every Checkpoint is Unknown (09's `leadingRoute`), so the map, the tabs and the lanes agree.
+ */
+function leadingId(plan: Pick<PlanResponse, "routes" | "recommendation">): string {
+  return leadingRoute(plan).route.id;
+}
+
+/**
+ * The selected Route: the one the cards, lanes, map and Drive show. The selection while the
+ * plan has it, else the leading Route (v6 `viewed`).
  */
 export function viewedRoute(
   plan: PlanResponse,
@@ -100,7 +119,7 @@ export function viewedRoute(
 ): { route: PlanRoute; index: number } {
   const find = (id: string | null) => plan.routes.findIndex((r) => r.id === id);
   let index = find(selectedId);
-  if (index < 0) index = Math.max(0, find(plan.recommendation.route_id));
+  if (index < 0) index = Math.max(0, find(leadingId(plan)));
   const route = plan.routes[index];
   if (!route) throw new Error("A Trip plan has at least one Route");
   return { route, index };
@@ -122,7 +141,7 @@ export function routeFocus(
     drivenId: string | null;
   },
 ): Map<string, RouteFocus> {
-  const recommendedId = plan.recommendation.route_id;
+  const recommendedId = leadingId(plan);
   const viewedId = viewedRoute(plan, selectedId).route.id;
   const selected = viewedId === recommendedId ? null : viewedId;
   const hovered = drivenId === null ? hoveredId : null;
@@ -165,7 +184,11 @@ export function routeCard(
   return { ...card, pins: playback.phase === "idle" };
 }
 
-/** A hover intent. Without an anchor (keyboard focus, the switcher) no card shows. */
+/**
+ * A hover intent. Without an anchor (keyboard focus) no card shows. An anchor means a pointer
+ * hover: it is ignored on a device without a fine hovering pointer (touch), where a tap
+ * would otherwise leave a preview behind.
+ */
 export type HoverIntent = { routeId: string; source: HoverSource; anchor?: RouteCardAnchor };
 
 /** The intents, applied to one store. */
@@ -196,10 +219,14 @@ export type RouteFocusActions = {
 export type RouteFocusStore = StoreApi<RouteFocusState> & RouteFocusActions;
 
 /**
- * The store behind the Route focus. `playback` reads the playback store (read only); the hide
- * timer uses the global `setTimeout`, so tests can mock it.
+ * The store behind the Route focus. `playback` reads the playback store (read only);
+ * `canPreview` says whether the device has a fine hovering pointer (`(hover: hover) and
+ * (pointer: fine)`). The hide timer uses the global `setTimeout`, so tests can mock it.
  */
-export function createRouteFocusStore(playback: () => PlaybackView): RouteFocusStore {
+export function createRouteFocusStore(
+  playback: () => PlaybackView,
+  { canPreview = () => true }: { canPreview?: () => boolean } = {},
+): RouteFocusStore {
   const store = createStore<RouteFocusState>()(() => INITIAL_ROUTE_FOCUS);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   const cancelHide = () => {
@@ -222,6 +249,7 @@ export function createRouteFocusStore(playback: () => PlaybackView): RouteFocusS
   return {
     ...store,
     hover: ({ routeId, source, anchor }) => {
+      if (anchor && !canPreview()) return;
       if (drivenRouteId(playback()) !== null) {
         leave(source, { now: true });
         return;
@@ -243,7 +271,7 @@ export function createRouteFocusStore(playback: () => PlaybackView): RouteFocusS
     leave,
     select: (plan, routeId, { toggle = false } = {}) => {
       if (selectionLocked(playback())) return;
-      const recommendedId = plan.recommendation.route_id;
+      const recommendedId = leadingId(plan);
       const viewedId = viewedRoute(plan, store.getState().selectedId).route.id;
       const back = toggle && viewedId === routeId && routeId !== recommendedId;
       store.setState({ selectedId: back ? recommendedId : routeId });

@@ -3,8 +3,12 @@ import { BitmapLayer } from "@deck.gl/layers";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { HeatmapResponse } from "@/shared/api/types";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
+import { createSequenceController } from "@/shared/motion/sequence";
+import { HEATMAP_FADE } from "@/features/reveal/reveal-sequences";
 import { riskZonesOf } from "@/features/heatmap/heatmap-image";
 import { crossFade, type RiskZones } from "@/features/heatmap/risk-zones";
+import { useRiskZonesToggle } from "@/features/heatmap/risk-zones-toggle";
 
 const NO_LAYERS: Layer[] = [];
 /** Linear filtering keeps the zones' soft edges and contours smooth when zoomed in. */
@@ -84,14 +88,47 @@ function paintAllHours(
   return () => cancel();
 }
 
+const FADE_IN = [{ target: "heatmap", ...HEATMAP_FADE }] as const;
+
+/**
+ * The Heatmap's opacity as it fades in (spec: Reveal): 0 until `ready`, then up to full over
+ * the fade, from the frame it became ready. It fades once per Heatmap.
+ */
+function useFadeIn(ready: boolean): number {
+  const reducedMotion = usePrefersReducedMotion();
+  const [opacity, setOpacity] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    const controller = createSequenceController({
+      sequence: FADE_IN,
+      reducedMotion,
+      onFrame: (frame) => setOpacity(frame[0]?.progress ?? 1),
+    });
+    void controller.play();
+    return () => {
+      controller.stop();
+      setOpacity(0);
+    };
+  }, [ready, reducedMotion]);
+  return ready ? opacity : 0;
+}
+
 /**
  * The smooth risk zones: one BitmapLayer per Slider hour, painted when the Heatmap arrives
  * and uploaded once. `hour` is the fractional Slider hour from the playback store: the hour
  * it falls in shows at full opacity and the next fades in on top, so the zones blend
  * between hours. Moving the slider only changes `visible` and `opacity`; nothing is
  * repainted or fetched (story 63, ADR-0009).
+ *
+ * The zones fade in once they are painted and `fadeIn` allows it: the reveal holds them back
+ * until the result surfaces have entered, so the two never compete for attention. The dock's
+ * Risk zones toggle (`useRiskZonesToggle`) hides and shows them.
  */
-export function useHeatmapLayers(heatmap: HeatmapResponse | undefined, hour: number): Layer[] {
+export function useHeatmapLayers(
+  heatmap: HeatmapResponse | undefined,
+  hour: number,
+  fadeIn = true,
+): Layer[] {
   const zones = useMemo(() => (heatmap ? riskZonesOf(heatmap) : null), [heatmap]);
   const hours = heatmap?.risk.length ?? 0;
   const [painted, setPainted] = useState<Painted | null>(null);
@@ -113,8 +150,11 @@ export function useHeatmapLayers(heatmap: HeatmapResponse | undefined, hour: num
   // One layer per painted hour, kept while the Heatmap stays the same.
   const images = painted && painted.zones === zones ? painted.images : null;
   const { base, over, overOpacity } = crossFade(hour, Math.max(0, hours - 1));
+  const fade = useFadeIn(fadeIn && images !== null);
+  // The dock's Risk zones toggle: hidden zones keep their painted hours.
+  const shown = useRiskZonesToggle((s) => s.shown);
   return useMemo(() => {
-    if (!zones || !images) return NO_LAYERS;
+    if (!zones || !images || fade <= 0 || !shown) return NO_LAYERS;
     // In hour order, so the next hour (base + 1) draws on top of the shown one.
     const layers: Layer[] = [];
     images.forEach((image, h) => {
@@ -129,10 +169,10 @@ export function useHeatmapLayers(heatmap: HeatmapResponse | undefined, hour: num
           bounds: zones.bounds,
           textureParameters: SMOOTH,
           visible: h === base || showOver,
-          opacity: showOver ? overOpacity : 1,
+          opacity: (showOver ? overOpacity : 1) * fade,
         }),
       );
     });
     return layers;
-  }, [zones, images, base, over, overOpacity]);
+  }, [zones, images, base, over, overOpacity, fade, shown]);
 }

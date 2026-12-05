@@ -20,9 +20,16 @@ export type TimeZoneOut = Schemas["TimeZoneOut"];
 export type ApiErrorBody = Schemas["ErrorOut"];
 export type HeatmapResponse = Schemas["HeatmapResponse"];
 export type HeatmapCell = Schemas["HeatmapCell"];
+export type InterpretRequest = Schemas["InterpretRequest"];
+export type InterpretResponse = Schemas["InterpretResponse"];
+export type TripProposal = Schemas["TripProposal"];
+export type PlaceMatch = Schemas["PlaceMatch"];
+export type PlaceCandidate = Schemas["PlaceCandidate"];
+export type InvalidField = Schemas["InvalidField"];
+export type RateLimitedBody = Schemas["RateLimitedOut"];
+export type ForecastMeta = Schemas["ForecastMeta"];
 
 export type RiskLevel = Checkpoint["risk_level"];
 export type IntervalMi = PlanRequest["interval_mi"];
-export type Scenario = PlanRequest["scenario"];
 /** [lon, lat] */
 export type LonLat = PlanRoute["polyline"][number];

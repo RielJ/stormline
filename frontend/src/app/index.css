@@ -143,6 +143,7 @@
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --slide: 360ms;
   --shadow-pop: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 28px rgb(15 23 42 / 0.14);
 }
@@ -162,49 +163,6 @@
   box-shadow: var(--shadow-pop);
 }
 
-/* The cards slide out while a playback runs (v6.css cinema), then come back. */
-.cinema-left,
-.cinema-right,
-.cinema-down {
-  transition:
-    transform var(--slide) var(--ease-out),
-    opacity var(--slide) var(--ease-out),
-    visibility 0s linear 0s;
-}
-[data-cinema] .cinema-left,
-[data-cinema] .cinema-right,
-[data-cinema] .cinema-down {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    transform var(--slide) var(--ease-in-out),
-    opacity 240ms ease,
-    visibility 0s linear var(--slide);
-}
-[data-cinema] .cinema-left {
-  transform: translateX(calc(-100% - 40px));
-}
-[data-cinema] .cinema-right {
-  transform: translateX(calc(100% + 40px));
-}
-[data-cinema] .cinema-down {
-  transform: translateY(calc(100% + 40px));
-}
-
-/* "Choose on map": the phone sheet steps aside so the whole map can be tapped. */
-[data-picking] .cinema-down {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(calc(100% + 40px));
-  transition:
-    transform var(--slide) var(--ease-in-out),
-    opacity 240ms ease,
-    visibility 0s linear var(--slide);
-}
-/* A city or town label the user can click to use as a Trip place. */
-.maplibregl-canvas.over-place-label {
-  cursor: pointer;
-}
 /* Beats MapLibre's grab cursor and deck.gl's pointer over a Route or Checkpoint. */
 .map-picking .maplibregl-canvas {
   cursor: crosshair !important;
@@ -276,17 +234,6 @@ main:not([data-dock]) .maplibregl-map .maplibregl-ctrl-bottom-left {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cinema-left,
-  .cinema-right,
-  .cinema-down,
-  [data-cinema] .cinema-left,
-  [data-cinema] .cinema-right,
-  [data-cinema] .cinema-down {
-    transition:
-      opacity 150ms ease,
-      visibility 0s linear 150ms;
-    transform: none;
-  }
   .status-pill,
   .status-pill-dot {
     animation: none;

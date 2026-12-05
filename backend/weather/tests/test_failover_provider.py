@@ -15,7 +15,6 @@ from weather.providers.base import WeatherError, WeatherProvider
 from weather.providers.failover import FailoverWeatherProvider
 from weather.providers.nws import NwsWeatherProvider
 from weather.providers.open_meteo import OpenMeteoWeatherProvider
-from weather.providers.stress import StressWeatherProvider
 from weather.schemas import HourlySeries
 from weather.tests.nws_replay import NWS_RECORDED_AT, NwsReplay
 
@@ -109,7 +108,7 @@ def test_open_meteo_giving_up_falls_over_to_nws():
 def test_the_live_checkpoint_provider_is_open_meteo_then_nws(settings):
     settings.WEATHER_PROVIDER = "live"
     settings.OPEN_METEO_BASE_URL = "https://proxy.example.test/"
-    provider = weather_source("checkpoints", "live")
+    provider = weather_source("checkpoints")
 
     assert isinstance(provider, FailoverWeatherProvider)
     assert isinstance(provider.primary, OpenMeteoWeatherProvider)
@@ -120,22 +119,17 @@ def test_the_live_checkpoint_provider_is_open_meteo_then_nws(settings):
 
 def test_the_live_heatmap_provider_is_open_meteo_only(settings):
     settings.WEATHER_PROVIDER = "live"
-    provider = weather_source("heatmap", "live")
+    provider = weather_source("heatmap")
 
     assert isinstance(provider, OpenMeteoWeatherProvider)
 
 
-def test_fixture_mode_overrides_and_stress_are_unchanged(settings):
+def test_fixture_mode_and_overrides_are_unchanged(settings):
     settings.WEATHER_PROVIDER = "fixture"
-    assert weather_source("checkpoints", "live").name == "fixture"
-    assert weather_source("heatmap", "live").name == "fixture"
-
-    depart = datetime(2026, 12, 3, 14, tzinfo=UTC)
-    settings.WEATHER_PROVIDER = "live"
-    assert isinstance(weather_source("checkpoints", "stress", depart), StressWeatherProvider)
-    assert isinstance(weather_source("heatmap", "stress", depart), StressWeatherProvider)
+    assert weather_source("checkpoints").name == "fixture"
+    assert weather_source("heatmap").name == "fixture"
 
     override = weather_fixture()
     with use_providers(weather=override):
-        assert weather_source("checkpoints", "live") is override
-        assert weather_source("heatmap", "live") is override
+        assert weather_source("checkpoints") is override
+        assert weather_source("heatmap") is override

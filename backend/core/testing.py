@@ -76,7 +76,6 @@ def plan_request(**overrides_: Any) -> dict[str, Any]:
         "load_lb": 42000,
         "interval_mi": 25,
         "hos": True,
-        "scenario": "live",
     }
     body.update(overrides_)
     return body

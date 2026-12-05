@@ -6,8 +6,9 @@
 # Render added one, change both values here to the real hostnames and push: the frontend
 # bakes VITE_API_BASE_URL in at build time, and the API allows only CORS_ALLOWED_ORIGINS.
 #
-# Secrets: none in this file. TOMTOM_API_KEY is `sync: false` (the dashboard asks for it
-# when the Blueprint is created); DJANGO_SECRET_KEY is generated once by Render.
+# Secrets: none in this file. TOMTOM_API_KEY and the Trip interpretation keys are
+# `sync: false` (the dashboard asks for them when the Blueprint is created);
+# DJANGO_SECRET_KEY is generated once by Render.
 
 services:
   # ------------------------------------------------------------------ API (Django Ninja)
@@ -53,6 +54,14 @@ services:
       - key: GEOCODE_PROVIDER
         value: live
       - key: TOMTOM_API_KEY
+        sync: false
+      # Optional Trip interpretation models (trip_text), tried in this order before the
+      # built-in rules. Leave any of them empty to skip that model.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_AI_TOKEN
         sync: false
       # Open-Meteo's free API limits each IP: 600 calls/min, 5,000/h, 10,000/day, and
       # Render's outbound IPs are shared with other Render services. The Heatmap waits out

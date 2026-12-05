@@ -51,14 +51,20 @@ export const DEMO_PRESETS = [
   },
 ] as const satisfies readonly DemoPreset[];
 
-/** Sets the Trip to a preset, departing at the origin's next full hour. */
+/**
+ * Fills the committed Trip with a preset, departing at the origin's next full hour, and
+ * plans it. A user Trip like any other (it enters Recent trips), not a Run demo session.
+ */
 export function useApplyPreset(): (preset: DemoPreset) => void {
   const setTrip = useTripStore((s) => s.setTrip);
-  return (preset) =>
+  const planTrip = useTripStore((s) => s.planTrip);
+  return (preset) => {
     setTrip({
       origin: preset.origin,
       destination: preset.destination,
       departureLocal: nextHourLocal(preset.timeZone),
       loadLb: preset.loadLb,
     });
+    planTrip();
+  };
 }

@@ -25,12 +25,16 @@ Stamping at the end of the hour is the convention `HourlySeries` and
 values exactly as one graded from Open-Meteo. All layers share one time axis: past a
 layer's last interval its values are None, so the Forecast horizon is where the shortest
 graded layer ends (the precipitation layers, in the recordings).
+
+The series' `updated_at` is the gridpoint's `properties.updateTime`, the time NWS issued
+the forecast: how old an NWS forecast is counts from its issue, not from when it was
+fetched.
 """
 
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from weather.schemas import HourlySeries
 
@@ -191,7 +195,24 @@ def parse_gridpoints(body: object) -> HourlySeries:
         showers_in=showers,
         snowfall_in=snowfall,
         provider=PROVIDER_NAME,
+        updated_at=update_time(props),
     )
+
+
+def update_time(props: Mapping[str, object]) -> datetime | None:
+    """The forecast's issue time, `properties.updateTime`, in UTC. None when it is absent
+    or unreadable: the provider then uses its fetch time, and the forecast is still graded.
+    """
+    raw = props.get("updateTime")
+    if not isinstance(raw, str):
+        return None
+    try:
+        issued = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if issued.tzinfo is None:
+        return None
+    return issued.astimezone(UTC)
 
 
 def layer_values(

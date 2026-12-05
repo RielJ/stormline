@@ -3,6 +3,7 @@ import { useUnits } from "@/shared/units/units-store";
 import { formatEta } from "@/features/checkpoints/format-eta";
 import { useHoveredCheckpoint } from "@/features/checkpoints/hovered-checkpoint";
 import { RiskDetails } from "@/features/risk/risk-details";
+import { routeLabel } from "@/features/routes/route-format";
 import { riskStyle } from "@/features/risk/risk-style";
 
 const OFFSET_PX = 12;
@@ -20,7 +21,7 @@ export function CheckpointTooltip() {
     >
       <CheckpointTooltipBody
         checkpoint={hovered.checkpoint}
-        routeId={hovered.routeId}
+        routeIndex={hovered.routeIndex}
         timeZone={hovered.timeZone}
       />
     </div>
@@ -29,7 +30,8 @@ export function CheckpointTooltip() {
 
 type CheckpointTooltipBodyProps = {
   checkpoint: Checkpoint;
-  routeId: string;
+  /** The Route's rank in the plan; the tooltip names it by its letter ("Route A"). */
+  routeIndex: number;
   /** The origin's IANA zone; the ETA shows in it. */
   timeZone: string;
 };
@@ -37,7 +39,7 @@ type CheckpointTooltipBodyProps = {
 /** The tooltip body for one Checkpoint; RiskDetails (ticket 04) renders inside it. */
 export function CheckpointTooltipBody({
   checkpoint,
-  routeId,
+  routeIndex,
   timeZone,
 }: CheckpointTooltipBodyProps) {
   const style = riskStyle(checkpoint);
@@ -48,7 +50,7 @@ export function CheckpointTooltipBody({
     <div className="flex flex-col gap-2 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">
-          Route {routeId} · {units.milepost(checkpoint.distance_mi)}
+          {routeLabel(routeIndex)} · {units.milepost(checkpoint.distance_mi)}
         </span>
         <span className="flex items-center gap-1 text-muted-foreground">
           <Icon aria-hidden className="size-4" />

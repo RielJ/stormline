@@ -1,12 +1,20 @@
-import { Bed, ChevronRight, Coffee, Flag, Info, LoaderCircle, RotateCw } from "lucide-react";
-import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { Bed, ChevronRight, Coffee, Flag } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
-import type { HeatmapResponse, PlanResponse, PlanRoute, RiskLevel } from "@/shared/api/types";
+import type { PlanResponse, PlanRoute } from "@/shared/api/types";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
+import { cssEase } from "@/shared/motion/easing";
 import { Slider } from "@/shared/ui/slider";
 import { DOCK } from "@/shared/layout/layout-metrics";
-import { PlaybackControls, type PlaybackHandle } from "@/features/playback/playback-controls";
+import type { PlaybackHandle } from "@/features/playback/playback-controls";
 import {
   dayClock,
   departureMs,
@@ -14,35 +22,24 @@ import {
   shortClock,
 } from "@/features/playback/playback-format";
 import { MAX_SLIDER_HOUR, wholeHour } from "@/features/playback/playback-hour";
+import { DOCK_COLLAPSE } from "@/features/playback/playback-motion";
 import { usePlaybackStore } from "@/features/playback/playback-store";
+import { TruckDockCard } from "@/features/playback/truck-card";
 import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
 import { routeLabel } from "@/features/routes/route-format";
 import { RouteLetter } from "@/features/routes/route-letter";
+import { stepOf, timingOf } from "@/features/routes/route-map-motion";
 import { routeFocusStore, useRouteFocus } from "@/features/routes/use-route-focus";
-import { StressScenarioBadge } from "@/features/stress-scenario/stress-scenario-badge";
+import { DockHeader, KEY_LEVELS, type HeatmapState } from "@/features/timeline/dock-header";
 import { LANE_HOURS, pct } from "@/features/timeline/lane-pieces";
 import { laneOf, timelineAxis, type Lane } from "@/features/timeline/route-lanes";
 import { useUnits } from "@/shared/units/units-store";
 
-/** Levels in the key and in a lane's spoken summary, mildest first (v6 `C.LEVELS`). */
-const KEY_LEVELS = [
-  "low",
-  "moderate",
-  "high",
-  "severe",
-  "no_travel",
-  "unknown",
-] as const satisfies readonly RiskLevel[];
-
 /** A drag shorter than this is a click: it selects the lane's Route. */
 const CLICK_SLOP_PX = 4;
 
-export type HeatmapState = {
-  heatmap: HeatmapResponse | undefined;
-  isPending: boolean;
-  isError: boolean;
-  onRetry: () => void;
-};
+/** The control bar's height on desktop; a collapsed dock shows only it. */
+const HEADER_PX = 50;
 
 type RouteDockProps = {
   plan: PlanResponse;
@@ -50,148 +47,96 @@ type RouteDockProps = {
   session: PlaybackHandle;
   /** The Route Drive plays and the lanes mark: the selected one, else the Recommended one. */
   viewed: { route: PlanRoute; index: number };
-  stressScenario: boolean;
   /** Phone: a 150 px dock with 28 px lanes and letter-only labels. */
   compact: boolean;
+  /**
+   * Phone only (spec: Phone layout): `selected` is the compact dock with only the viewed
+   * Route's lane, and during Drive Route the Truck card's content in place of the lanes;
+   * `all` (the results sheet expanded) shows every lane. Left out: every lane, as on desktop.
+   */
+  phoneLanes?: "selected" | "all";
 };
 
 /**
- * The dock of Route lanes at the bottom (v6 `drawDock`): Drive and Play all, the Slider hour
- * readout, the Heatmap state, the level key, and one lane per Route over hours 0–48 with its
- * levels, Rest stops and arrival, night shading, an hour axis and the playhead.
+ * The Day Shift dock at the bottom (v6 `drawDock`): its control bar (`DockHeader`) over one
+ * lane per Route on hours 0–48 with its levels, Rest stops and arrival, night shading, an
+ * hour axis and the playhead. On desktop it starts expanded and collapses to its control bar:
+ * the whole dock slides down (`transform` only) and the lanes leave the accessibility tree.
  */
-export function RouteDock({
-  plan,
-  heatmap,
-  session,
-  viewed,
-  stressScenario,
-  compact,
-}: RouteDockProps) {
-  const lanes = useMemo(() => plan.routes.map(laneOf), [plan]);
-  const longest = Math.max(...lanes.map((l) => l.totalH));
-  const size = compact ? DOCK.phone : DOCK.desktop;
+/** The dock's collapse and expand (`DOCK_COLLAPSE`): `transform` only; none under reduced motion. */
+function collapseTransition(reduced: boolean): string | undefined {
+  const { duration, ease } = timingOf(stepOf(DOCK_COLLAPSE, "dock"), reduced);
+  return duration > 0 ? `transform ${duration}ms ${cssEase(ease)}` : undefined;
+}
+
+/** The lanes stay visible while the dock slides down, then hide; they show at once on expand. */
+function boardTransition(reduced: boolean, collapsed: boolean): string | undefined {
+  const { duration } = timingOf(stepOf(DOCK_COLLAPSE, "dock"), reduced);
+  return collapsed && duration > 0 ? `visibility 0s linear ${duration}ms` : undefined;
+}
+
+/** The phone dock's size and content: every lane, the viewed lane, or the Truck card. */
+function usePhoneDock(phoneLanes: RouteDockProps["phoneLanes"]) {
+  const driving = usePlaybackStore((s) => s.mode === "one" && s.phase !== "idle");
+  if (phoneLanes !== "selected") return { size: DOCK.phone, only: false, truck: false };
+  return driving
+    ? { size: DOCK.phone, only: true, truck: true }
+    : { size: DOCK.phoneCompact, only: true, truck: false };
+}
+
+export function RouteDock({ plan, heatmap, session, viewed, compact, phoneLanes }: RouteDockProps) {
+  const phone = usePhoneDock(compact ? phoneLanes : undefined);
+  const all = useMemo(() => plan.routes.map(laneOf), [plan]);
+  const lanes = useMemo(
+    () => (phone.only ? all.filter((lane) => lane.route.id === viewed.route.id) : all),
+    [all, phone.only, viewed.route.id],
+  );
+  const size = compact ? phone.size : DOCK.desktop;
+  const [collapsedWish, setCollapsed] = useState(false);
+  // The phone dock is already compact and never collapses.
+  const collapsed = collapsedWish && !compact;
+  const boardId = useId();
+  const reduced = usePrefersReducedMotion();
 
   return (
     <section
       aria-label="Route timeline"
       data-testid="route-dock"
+      data-collapsed={collapsed || undefined}
       className="floating-card absolute inset-x-2 z-10 flex flex-col select-none md:inset-x-3"
-      style={{ height: size.height, bottom: size.gap }}
+      data-lanes={compact ? (phone.only ? "selected" : "all") : undefined}
+      style={{
+        height: size.height,
+        // A phone keeps the dock above the home indicator.
+        bottom: compact ? `calc(${size.gap}px + env(safe-area-inset-bottom, 0px))` : size.gap,
+        transform: collapsed ? `translateY(${size.height - HEADER_PX}px)` : undefined,
+        transition: collapseTransition(reduced),
+      }}
     >
+      <DockHeader
+        plan={plan}
+        heatmap={heatmap}
+        session={session}
+        viewed={viewed}
+        compact={compact}
+        collapsed={collapsed}
+        onToggleCollapsed={() => setCollapsed((c) => !c)}
+        boardId={boardId}
+      />
       <div
-        className={cn(
-          "flex flex-none items-center gap-3.5 px-3",
-          compact ? "h-10 gap-2 px-2" : "h-[50px]",
+        id={boardId}
+        inert={collapsed}
+        data-collapsed={collapsed || undefined}
+        className="dock-board flex min-h-0 flex-1 flex-col data-collapsed:invisible"
+        style={{ transition: boardTransition(reduced, collapsed) }}
+      >
+        {phone.truck ? (
+          <TruckDockCard plan={plan} variant="phone" />
+        ) : (
+          <Board plan={plan} lanes={lanes} viewed={viewed.route} compact={compact} />
         )}
-      >
-        <PlaybackControls
-          session={session}
-          route={viewed.route}
-          index={viewed.index}
-          compact={compact}
-        />
-        <Readout plan={plan} compact={compact} stressScenario={stressScenario} />
-        <HeatState heatmap={heatmap} compact={compact} />
-        {longest > MAX_SLIDER_HOUR && !compact ? (
-          <p className="flex items-center gap-1.5 text-[12.5px] whitespace-nowrap text-muted-foreground">
-            <Info aria-hidden className="size-3.5" />
-            Trip runs {formatHours(longest)}; playback stops at {MAX_SLIDER_HOUR} h.
-          </p>
-        ) : null}
-        {compact ? null : <RiskKey />}
       </div>
-      <Board plan={plan} lanes={lanes} viewed={viewed.route} compact={compact} />
     </section>
-  );
-}
-
-/** "Heatmap +12 h · Thu 8 PM": the whole Slider hour and its local clock time. */
-function Readout({
-  plan,
-  compact,
-  stressScenario,
-}: {
-  plan: PlanResponse;
-  compact: boolean;
-  stressScenario: boolean;
-}) {
-  const hour = usePlaybackStore((s) => wholeHour(s.hour));
-  const first = plan.routes[0];
-  const clock = first ? dayClock(departureMs(first), hour, plan.timezone) : "";
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "flex items-baseline gap-2 whitespace-nowrap tabular-nums",
-        compact ? "min-w-0 text-sm" : "min-w-[196px]",
-      )}
-    >
-      <span>
-        <span className={cn("text-muted-foreground", compact && "sr-only")}>Heatmap </span>
-        <b className={cn("font-bold", compact ? "text-base" : "text-xl leading-none")}>+{hour} h</b>
-      </span>
-      <span className="font-medium text-muted-foreground">{clock}</span>
-      {stressScenario && !compact ? <StressScenarioBadge /> : null}
-    </div>
-  );
-}
-
-/** Loading, or "Heatmap unavailable" with a retry; the Routes and slider stay usable. */
-function HeatState({ heatmap, compact }: { heatmap: HeatmapState; compact: boolean }) {
-  if (heatmap.isError) {
-    return (
-      <div
-        role="status"
-        className="flex items-center gap-2 text-[12.5px] whitespace-nowrap text-muted-foreground"
-      >
-        Heatmap unavailable
-        <Button variant="outline" size="sm" onClick={heatmap.onRetry}>
-          <RotateCw data-icon="inline-start" />
-          Retry
-        </Button>
-      </div>
-    );
-  }
-  if (heatmap.isPending || !heatmap.heatmap) {
-    return (
-      <div
-        role="status"
-        aria-label="Loading Heatmap"
-        className="flex items-center gap-1.5 text-[12.5px] whitespace-nowrap text-muted-foreground"
-      >
-        <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-        <span className={cn(compact && "sr-only")}>Loading risk zones…</span>
-      </div>
-    );
-  }
-  return null;
-}
-
-/** Each Risk level as icon plus text, and the night shading (hidden on narrow screens). */
-function RiskKey() {
-  return (
-    <ul
-      aria-label="Risk level key"
-      className="ml-auto flex gap-3 text-xs whitespace-nowrap text-muted-foreground max-[1100px]:hidden"
-    >
-      {KEY_LEVELS.map((level) => {
-        const { icon: Icon, label } = RISK_STYLES[level];
-        return (
-          <li key={level} className="inline-flex items-center gap-1 max-[1240px]:hidden">
-            <Icon aria-hidden className="size-3.5" style={{ color: riskCssColor(level) }} />
-            {label}
-          </li>
-        );
-      })}
-      <li className="inline-flex items-center gap-1">
-        <i
-          aria-hidden
-          className="h-2.5 w-3.5 rounded-[2px] bg-slate-900/12 shadow-[inset_0_0_0_1px_var(--border)]"
-        />
-        Night
-      </li>
-    </ul>
   );
 }
 
@@ -283,7 +228,9 @@ function Board({ plan, lanes, viewed, compact }: BoardProps) {
         <span className="self-center pl-1.5 text-[11px] font-semibold tracking-wide text-slate-400">
           {compact ? null : "Hours after departure"}
         </span>
-        {lanes.map(({ route }, index) => {
+        {lanes.map(({ route }) => {
+          // Its rank in the plan, also when the phone dock shows only this lane.
+          const index = plan.routes.findIndex((r) => r.id === route.id);
           const recommended = route.id === recId;
           const lane = focus.get(route.id);
           return (

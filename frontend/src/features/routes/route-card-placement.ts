@@ -59,3 +59,29 @@ export function placeAboveDock({
     y: Math.max(EDGE, container.height - dockHeight - card.height - EDGE),
   };
 }
+
+/**
+ * Where the card's top-left corner goes for a pointer over a surface beside the map (a Route
+ * tab on the right card): beside the surface's horizontal span `clear` (px from the
+ * container's left edge) so it never covers it, on its left when there is room and else on
+ * its right, centred on the pointer vertically like `placeNear`.
+ */
+export function placeBeside({
+  pointerY,
+  clear,
+  container,
+  card,
+  dockHeight,
+}: Placement & { pointerY: number; clear: { left: number; right: number } }): Point {
+  const left = clear.left - GAP - card.width;
+  const x = left >= EDGE ? left : clear.right + GAP;
+  const y = clamp(
+    pointerY - card.height / 2,
+    EDGE,
+    container.height - dockHeight - card.height - EDGE,
+  );
+  return {
+    x: clamp(x, EDGE, Math.max(EDGE, container.width - card.width - EDGE)),
+    y: Math.max(EDGE, y),
+  };
+}

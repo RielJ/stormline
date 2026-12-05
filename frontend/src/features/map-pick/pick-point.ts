@@ -1,5 +1,9 @@
+import type { Map as MaplibreMap } from "maplibre-gl";
+
+import type { LonLat } from "@/shared/api/types";
+
 /**
- * The free checks on a point clicked in "Choose on map", made before any request. They only
+ * The free checks on a point clicked or dropped in "Choose on map", made before any request. They only
  * catch the obvious misses (another continent, a lake); the server's reverse lookup rejects
  * the rest (no road within 5 km, northern Mexico inside these boxes).
  */
@@ -31,4 +35,21 @@ export function checkPickPoint({
   if (!inside) return { ok: false, message: "Pick a point in the US or Canada." };
   if (onWater) return { ok: false, message: "That's water. Pick a point on land." };
   return { ok: true };
+}
+
+/** The parts of a MapLibre map the water probe reads. */
+export type WaterProbeMap = Pick<MaplibreMap, "project" | "queryRenderedFeatures">;
+
+/** True when the basemap draws water (its `water` source layer) at `position`. */
+export function waterAt(map: WaterProbeMap, position: LonLat): boolean {
+  return map.queryRenderedFeatures(map.project(position)).some((f) => f.sourceLayer === "water");
+}
+
+/**
+ * `checkPickPoint` for a point on the map, with the water probe: the one check a map click
+ * and a pin drag both run before the pin may move there.
+ */
+export function checkMapPoint(map: WaterProbeMap, position: LonLat): PickCheck {
+  const [lon, lat] = position;
+  return checkPickPoint({ lat, lon, onWater: waterAt(map, position) });
 }

@@ -1,7 +1,7 @@
 /**
- * Decorative trucks for the empty map: a few interstates as coarse [lon, lat] lines and a
- * fleet driving them on loops. Nothing here is routing data; it only has to look plausible
- * at the continental zoom the empty state shows.
+ * The decorative fleet's raw material: a few interstates as coarse [lon, lat] lines for the
+ * low-zoom map, a seeded random source and the trucks' restrained palette. Nothing here is
+ * routing data; it only has to look plausible at the continental zoom the landing shows.
  */
 
 export type LonLat = readonly [number, number];
@@ -111,75 +111,35 @@ export const INTERSTATES = {
 
 export type Interstate = keyof typeof INTERSTATES;
 
-export type Truck = {
-  road: Interstate;
-  /** True to drive the line from its last point to its first. */
-  reverse: boolean;
-  /** Seconds for one end-to-end run; the truck then starts over. */
-  lapSeconds: number;
-  /** Where along the run it starts, 0–1. */
-  offset: number;
-};
+/** A random source in [0, 1). Seeded, so a seed always gives the same fleet and pockets. */
+export type Random = () => number;
 
-/** Two or so per road, in both directions, at staggered speeds and starting points. */
-export const FLEET: readonly Truck[] = [
-  { road: "I-80", reverse: false, lapSeconds: 150, offset: 0.1 },
-  { road: "I-80", reverse: true, lapSeconds: 170, offset: 0.55 },
-  { road: "I-90", reverse: false, lapSeconds: 160, offset: 0.7 },
-  { road: "I-90", reverse: true, lapSeconds: 180, offset: 0.25 },
-  { road: "I-40", reverse: false, lapSeconds: 140, offset: 0.4 },
-  { road: "I-40", reverse: true, lapSeconds: 155, offset: 0.85 },
-  { road: "I-10", reverse: true, lapSeconds: 150, offset: 0.15 },
-  { road: "I-10", reverse: false, lapSeconds: 165, offset: 0.6 },
-  { road: "I-70", reverse: false, lapSeconds: 130, offset: 0.3 },
-  { road: "I-35", reverse: true, lapSeconds: 120, offset: 0.5 },
-  { road: "I-35", reverse: false, lapSeconds: 135, offset: 0.05 },
-  { road: "I-95", reverse: false, lapSeconds: 125, offset: 0.35 },
-  { road: "I-5", reverse: true, lapSeconds: 110, offset: 0.65 },
-];
-
-/** Planar length of a step, with longitude shrunk by latitude so speeds look even. */
-function stepLength(a: LonLat, b: LonLat): number {
-  const k = Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);
-  return Math.hypot((b[0] - a[0]) * k, b[1] - a[1]);
+/** Mulberry32: tiny, fast and good enough for decoration. */
+export function createRandom(seed: number): Random {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-export type Placed = {
-  lon: number;
-  lat: number;
-  /** Degrees clockwise from north. */ bearing: number;
-};
-
-/** The point `fraction` (wrapped into 0–1) of the way along `line`, and the heading there. */
-export function pointAlong(line: readonly LonLat[], fraction: number): Placed {
-  const first = line[0];
-  if (!first) throw new Error("pointAlong needs a line with at least one point");
-  const steps = line.slice(1).map((b, i) => ({ a: line[i] ?? first, b }));
-  const total = steps.reduce((sum, s) => sum + stepLength(s.a, s.b), 0);
-  if (steps.length === 0 || total === 0) return { lon: first[0], lat: first[1], bearing: 0 };
-
-  let left = (((fraction % 1) + 1) % 1) * total;
-  for (const [i, { a, b }] of steps.entries()) {
-    const length = stepLength(a, b);
-    if (left > length && i < steps.length - 1) {
-      left -= length;
-      continue;
-    }
-    const t = length === 0 ? 0 : Math.min(left / length, 1);
-    const k = Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);
-    const bearing = (Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180) / Math.PI;
-    return {
-      lon: a[0] + (b[0] - a[0]) * t,
-      lat: a[1] + (b[1] - a[1]) * t,
-      bearing: (bearing + 360) % 360,
-    };
-  }
-  throw new Error("unreachable: the last step always places the point");
+/** A number in [min, max) from `random`. */
+export function between(random: Random, [min, max]: readonly [number, number]): number {
+  return min + (max - min) * random();
 }
 
-/** Where `truck` is `seconds` after the animation started. */
-export function placeTruck(truck: Truck, seconds: number): Placed {
-  const line = INTERSTATES[truck.road];
-  const run = truck.offset + seconds / truck.lapSeconds;
-  return pointAlong(truck.reverse ? line.toReversed() : line, run);
+/** A fresh seed for one page load; tests inject their own. */
+export function randomSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
 }
+
+/**
+ * The trucks' restrained palette: muted slate, steel, teal and taupe. Each tone colours one
+ * truck's cab and its route fragment.
+ */
+export const TONES = ["#475569", "#3f6b8a", "#2f7a6d", "#7c6f64"] as const;
+
+export type Tone = (typeof TONES)[number];

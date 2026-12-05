@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create, type StoreApi } from "zustand";
 
 import { clampHour } from "./playback-hour.ts";
+import { DEFAULT_SPEED, type PlaybackSpeed } from "./playback-speed.ts";
 
 /**
  * Where playback is. `intro` is the camera move into a drive, `playing` advances the
@@ -12,6 +13,12 @@ export type PlaybackPhase = "idle" | "intro" | "playing" | "outro";
 /** `one`: Drive along a single Route. `all`: Play all Routes at once. */
 export type PlaybackMode = "one" | "all";
 
+/**
+ * Drive Route's camera: `chase` pitched behind the Truck facing its direction of travel,
+ * `route` a wider north-up follow view. Play all always uses the north-up overview.
+ */
+export type CameraView = "chase" | "route";
+
 export type PlaybackState = {
   phase: PlaybackPhase;
   mode: PlaybackMode;
@@ -19,6 +26,10 @@ export type PlaybackState = {
   routeId: string | null;
   /** Hours after the Departure time that the map shows, 0..48, with fractions. */
   hour: number;
+  /** The speed multiplier for both playback modes; kept across Trip plans. */
+  speed: PlaybackSpeed;
+  /** Drive Route's camera view; kept across Trip plans. */
+  cameraView: CameraView;
 };
 
 export type PlaybackActions = {
@@ -29,11 +40,18 @@ export type PlaybackActions = {
   setPhase: (phase: PlaybackPhase) => void;
   /** End playback: back to `idle`, keeping the hour reached. */
   stop: () => void;
-  /** Back to `idle` at hour 0, as for a new Trip plan. */
+  /** Back to `idle` at hour 0, as for a new Trip plan. Speed and camera view stay. */
   reset: () => void;
+  setSpeed: (speed: PlaybackSpeed) => void;
+  setCameraView: (view: CameraView) => void;
 };
 
-const INITIAL: PlaybackState = { phase: "idle", mode: "all", routeId: null, hour: 0 };
+const INITIAL = {
+  phase: "idle",
+  mode: "all",
+  routeId: null,
+  hour: 0,
+} as const satisfies Partial<PlaybackState>;
 
 /** The playback store without its React hook: read, act on and subscribe to it. */
 export type PlaybackStore = Pick<
@@ -45,11 +63,15 @@ export type PlaybackStore = Pick<
 export function createPlaybackStore() {
   return create<PlaybackState & PlaybackActions>()((set) => ({
     ...INITIAL,
+    speed: DEFAULT_SPEED,
+    cameraView: "chase",
     setHour: (hour) => set({ hour: clampHour(hour) }),
     start: (mode, routeId) => set({ phase: "intro", mode, routeId }),
     setPhase: (phase) => set({ phase }),
     stop: () => set({ phase: "idle", routeId: null }),
     reset: () => set(INITIAL),
+    setSpeed: (speed) => set({ speed }),
+    setCameraView: (cameraView) => set({ cameraView }),
   }));
 }
 

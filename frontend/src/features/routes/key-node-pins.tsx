@@ -2,8 +2,11 @@ import { memo } from "react";
 import { Marker } from "react-map-gl/maplibre";
 
 import type { PlanRoute } from "@/shared/api/types";
-import { riskCssColor } from "@/features/risk/risk-style";
-import { keyNodes, type KeyNode } from "@/features/routes/key-nodes";
+import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
+import { cssEase } from "@/shared/motion/easing";
+import { RISK_STYLES, riskCssColor } from "@/features/risk/risk-style";
+import { keyNodeCheckpointIndex, keyNodes, type KeyNode } from "@/features/routes/key-nodes";
+import { KEY_NODES_SWAP, stepOf, timingOf } from "@/features/routes/route-map-motion";
 
 const ENDS_COLOR = "#0f172a";
 const REST_COLOR = "#334155";
@@ -28,18 +31,54 @@ export function KeyNodeDot({ node }: { node: KeyNode }) {
   );
 }
 
+/** What a key node is, for its pin's accessible name. */
+function keyNodeText(node: KeyNode): string {
+  switch (node.kind) {
+    case "depart":
+      return "Depart";
+    case "arrive":
+      return "Arrive";
+    case "level_change":
+      return `Risk changes to ${RISK_STYLES[node.to].label}`;
+    case "break":
+      return "30 min break";
+    case "off_duty":
+      return "10 h off-duty";
+    default: {
+      const _exhaustive: never = node;
+      return _exhaustive;
+    }
+  }
+}
+
 type KeyNodePinsProps = {
   route: PlanRoute;
   /** Slider hour: pins later than it are dimmed (for a Drive). Null shows every pin alike. */
   upTo?: number | null;
+  /**
+   * Makes each pin a button that opens its Checkpoint (the selected Route's pins). Without it
+   * the pins let the pointer through to the Route line and Checkpoints under them.
+   */
+  onOpen?: (index: number) => void;
 };
 
 /**
  * The numbered pins of a Route's key nodes on the map, matching the rows of its summary
- * card. Renders inside `<Map>` as react-map-gl Markers, above the deck.gl layers; the pins
- * let the pointer through to the Route line and Checkpoints under them.
+ * card. Renders inside `<Map>` as react-map-gl Markers, above the deck.gl layers. A new set
+ * of pins (another Route selected or hovered) fades in (`KEY_NODES_SWAP`).
  */
-export const KeyNodePins = memo(function KeyNodePins({ route, upTo = null }: KeyNodePinsProps) {
+export const KeyNodePins = memo(function KeyNodePins({
+  route,
+  upTo = null,
+  onOpen,
+}: KeyNodePinsProps) {
+  const reduced = usePrefersReducedMotion();
+  const swap = timingOf(stepOf(KEY_NODES_SWAP, "key-nodes"), reduced);
+  // tw-animate-css's fade-in on each pin's content; the Marker keeps its own opacity.
+  const fadeIn = {
+    animationDuration: `${swap.duration}ms`,
+    animationTimingFunction: cssEase(swap.ease),
+  };
   return keyNodes(route).map((node) => (
     <Marker
       key={node.n}
@@ -47,13 +86,36 @@ export const KeyNodePins = memo(function KeyNodePins({ route, upTo = null }: Key
       latitude={node.position[1]}
       anchor="center"
       style={{
-        pointerEvents: "none",
+        pointerEvents: onOpen ? "auto" : "none",
         opacity: upTo !== null && node.h > upTo + 1e-6 ? LATER_OPACITY : 1,
       }}
     >
-      <span data-testid="key-node-pin" aria-hidden>
-        <KeyNodeDot node={node} />
-      </span>
+      {onOpen ? (
+        <button
+          type="button"
+          data-testid="key-node-pin"
+          data-route-id={route.id}
+          aria-label={`Key node ${node.n}: ${keyNodeText(node)}`}
+          className="block animate-in cursor-pointer rounded-full outline-none fade-in-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          style={fadeIn}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(keyNodeCheckpointIndex(route, node));
+          }}
+        >
+          <KeyNodeDot node={node} />
+        </button>
+      ) : (
+        <span
+          data-testid="key-node-pin"
+          data-route-id={route.id}
+          aria-hidden
+          className="block animate-in fade-in-0"
+          style={fadeIn}
+        >
+          <KeyNodeDot node={node} />
+        </span>
+      )}
     </Marker>
   ));
 });

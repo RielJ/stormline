@@ -7,8 +7,10 @@ import { savedAgo, type RecentTrip } from "@/features/trip-history/history";
 import { replayRecentTrip, useRecentTripsStore } from "@/features/trip-history/recent-trips-store";
 
 /**
- * Recent trips as a list of buttons; choosing one plans it again. Renders nothing while
- * the history is empty, so callers need no check of their own.
+ * Recent trips as a list of buttons, newest first. Choosing one fills the committed Trip
+ * (`replayRecentTrip`); with `onChoose` only `onChoose` runs, e.g. to fill the editor draft.
+ * Neither plans. Renders nothing while the history is empty, so callers need no check of
+ * their own.
  */
 export function RecentTripList({ onChoose }: { onChoose?: (trip: RecentTrip) => void }) {
   const trips = useRecentTripsStore((s) => s.trips);
@@ -39,10 +41,7 @@ export function RecentTripList({ onChoose }: { onChoose?: (trip: RecentTrip) => 
             <li key={trip.search} className="not-first:border-t">
               <button
                 type="button"
-                onClick={() => {
-                  replayRecentTrip(trip);
-                  onChoose?.(trip);
-                }}
+                onClick={() => (onChoose ? onChoose(trip) : replayRecentTrip(trip))}
                 className="group flex w-full items-center gap-2 py-2 pr-2.5 pl-3 text-left transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2"
               >
                 <span className="grid min-w-0 flex-1 gap-0.5">

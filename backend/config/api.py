@@ -7,6 +7,7 @@ from core.errors import ApiError
 from geocoding.api import router as geocode_router
 from heatmap.api import router as heatmap_router
 from trip_plan.api import router as plan_router
+from trip_text.api import router as trip_text_router
 
 api = NinjaAPI(
     title="Weather-Aware Truck Routing API",
@@ -29,10 +30,14 @@ def health(request: HttpRequest) -> HealthOut:
 
 @api.exception_handler(ApiError)
 def on_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
-    return api.create_response(request, exc.body.model_dump(), status=exc.status)
+    response = api.create_response(request, exc.body.model_dump(), status=exc.status)
+    if exc.retry_after_s is not None:
+        response["Retry-After"] = str(exc.retry_after_s)
+    return response
 
 
 api.add_router("/health", health_router)
 api.add_router("/plan", plan_router)
+api.add_router("/trip", trip_text_router)
 api.add_router("/geocode", geocode_router)
 api.add_router("/heatmap", heatmap_router)

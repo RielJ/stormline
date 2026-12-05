@@ -1,45 +1,43 @@
-import { useId } from "react";
+import { ArrowDownUp } from "lucide-react";
 
-import { Label } from "@/shared/ui/label";
+import { Button } from "@/shared/ui/button";
 import { DestinationSuggestions } from "@/features/destination-suggestions/destination-suggestions";
-import { PlacePicker } from "@/features/geocoding/place-picker";
-import { useMapPickStore } from "@/features/map-pick/map-pick-store";
-import { useTripStore } from "@/features/trip-form/trip-store";
-import { useSelectPlace } from "@/features/trip-form/use-select-place";
+import { useEditorStore } from "@/features/trip-editor/editor-store";
+import { PlaceField } from "@/features/trip-editor/place-field";
+import { editTrip, useTripStore } from "@/features/trip-form/trip-store";
 
-/** Origin and destination, each picked from place suggestions or on the map. */
+/** Swaps the draft's two places with their typed text. No request, no plan. */
+function swapPlaces(): void {
+  const draft = useTripStore.getState().draft;
+  if (!draft) return;
+  editTrip({ origin: draft.destination, destination: draft.origin });
+  useEditorStore.getState().swapSearch();
+}
+
+/**
+ * Origin and Destination of the Trip editor's draft, with a swap button between them and
+ * the freight-hub suggestions under Destination while it is empty.
+ */
 export function OriginDestination() {
-  const id = useId();
-  const origin = useTripStore((s) => s.origin);
-  const destination = useTripStore((s) => s.destination);
-  const selectPlace = useSelectPlace();
-  const startPicking = useMapPickStore((s) => s.start);
-
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-origin`}>Origin</Label>
-        <PlacePicker
-          id={`${id}-origin`}
-          field="origin"
-          value={origin}
-          placeholder="Search a city or address"
-          onSelect={(place) => void selectPlace("origin", place)}
-          onChooseOnMap={() => startPicking("origin")}
-        />
+    <div className="flex flex-col gap-2">
+      <PlaceField field="origin" />
+      <div className="-my-1 flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Swap origin and destination"
+          title="Swap origin and destination"
+          onClick={swapPlaces}
+        >
+          <ArrowDownUp />
+        </Button>
       </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-destination`}>Destination</Label>
-        <PlacePicker
-          id={`${id}-destination`}
-          field="destination"
-          value={destination}
-          placeholder="Search a city or address"
-          onSelect={(place) => void selectPlace("destination", place)}
-          onChooseOnMap={() => startPicking("destination")}
-        />
-        <DestinationSuggestions />
-      </div>
+      <PlaceField field="destination" />
+      <DestinationSuggestions
+        onChoose={() => useEditorStore.getState().clearSearch("destination")}
+      />
     </div>
   );
 }
