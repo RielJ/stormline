@@ -65,14 +65,17 @@ services:
         sync: false
       - key: CLOUDFLARE_AI_TOKEN
         sync: false
-      # Open-Meteo's free API limits each IP: 600 calls/min, 5,000/h, 10,000/day, and
-      # Render's outbound IPs are shared with other Render services. The Heatmap waits out
-      # a per-minute 429 once (60 s + 0-5 s jitter); hourly and daily 429s leave cells
-      # Unknown. The API logs every 429 as `status=429 reason=minutely|hourly|daily`. If the
-      # logs show reason=hourly or reason=daily, point this at a proxy or a self-hosted
-      # Open-Meteo (ADR-0002).
+      # Open-Meteo's free API limits each IP (600 calls/min, 5,000/h,
+      # 10,000/day). Render's outbound IPs are shared with other Render
+      # services, so the daily limit was often used up before our first call.
+      # Forecasts go through our Cloudflare Worker (infra/open-meteo-proxy):
+      # Open-Meteo limits it per Cloudflare account, and it caches answers in
+      # KV for 30 min. The token must match the Worker's PROXY_TOKEN secret.
+      # Fallback: set this to https://api.open-meteo.com and clear the token.
       - key: OPEN_METEO_BASE_URL
-        value: https://api.open-meteo.com
+        value: https://stormline-open-meteo.bulaybulay-rielj.workers.dev
+      - key: OPEN_METEO_PROXY_TOKEN
+        sync: false
       - key: PHOTON_BASE_URL
         value: https://photon.komoot.io
       # api.weather.gov asks for a contact in the User-Agent.

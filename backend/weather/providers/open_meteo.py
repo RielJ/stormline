@@ -74,6 +74,7 @@ CACHE_NAMESPACE = "weather-hour-v2"
 CACHE_TTL_S = 3600
 # 400 Heatmap cells go out as 4 POSTs; Open-Meteo accepts up to 1,000 locations per call.
 BATCH_SIZE = 100
+PROXY_TOKEN_HEADER = "X-Proxy-Token"
 RETRY_DELAYS_S: tuple[float, ...] = (0.5, 1.0, 2.0)
 # Waiting out a minutely 429 (Heatmap only): Open-Meteo resets its per-minute counts every
 # 60 s; a Retry-After is honoured up to the cap; the jitter is drawn from [0, JITTER_S].
@@ -156,8 +157,12 @@ class OpenMeteoWeatherProvider:
         sleep: Sleep = asyncio.sleep,
         rate_limit_wait_s: float | None = None,
         jitter: Jitter = _jitter,
+        proxy_token: str = "",
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        # Sent as X-Proxy-Token when set: the Open-Meteo proxy Worker
+        # (infra/open-meteo-proxy) refuses requests without it.
+        self.proxy_token = proxy_token
         self.transport = transport
         self.batch_size = batch_size
         self.cache_ttl_s = cache_ttl_s
@@ -259,6 +264,9 @@ class OpenMeteoWeatherProvider:
 
     # ------------------------------------------------------------ HTTP
 
+    def _headers(self) -> dict[str, str]:
+        return {PROXY_TOKEN_HEADER: self.proxy_token} if self.proxy_token else {}
+
     async def _post(self, body: dict[str, Any]) -> Any:
         url = f"{self.base_url}{FORECAST_PATH}"
         locations = len(body["latitude"])
@@ -269,7 +277,9 @@ class OpenMeteoWeatherProvider:
             attempt += 1
             detail = f"locations={locations} attempt={attempt}"
             try:
-                response = await self.http.post(url, json=body, log_detail=detail)
+                response = await self.http.post(
+                    url, json=body, headers=self._headers(), log_detail=detail
+                )
             except httpx.TimeoutException as exc:
                 # A timeout already cost the full client timeout; retrying would hold the
                 # Trip plan for tens of seconds.

@@ -89,6 +89,33 @@ def test_the_base_url_comes_from_settings(settings):
     assert provider.base_url == "https://proxy.example.test"
 
 
+def test_no_proxy_token_header_without_a_token():
+    replay = Replay()
+    hourly(replay.provider(), route_points())
+
+    [request] = replay.requests
+    assert "x-proxy-token" not in request.headers
+
+
+def test_the_proxy_token_is_sent_on_every_post():
+    replay = Replay()
+    hourly(replay.provider(proxy_token="secret", batch_size=6), route_points())
+
+    assert len(replay.requests) > 1
+    assert {r.headers["x-proxy-token"] for r in replay.requests} == {"secret"}
+
+
+def test_the_proxy_token_comes_from_settings(settings):
+    from weather.forecast import weather_source
+
+    settings.WEATHER_PROVIDER = "live"
+    settings.OPEN_METEO_PROXY_TOKEN = "from-settings"
+    provider = weather_source("heatmap")
+
+    assert isinstance(provider, OpenMeteoWeatherProvider)
+    assert provider.proxy_token == "from-settings"
+
+
 def test_points_are_rounded_to_cells_and_deduplicated():
     replay = Replay()
     points = [

@@ -124,6 +124,7 @@ def weather_source(use: Use) -> WeatherProvider:
     if settings.WEATHER_PROVIDER == "live":
         open_meteo = OpenMeteoWeatherProvider(
             base_url=settings.OPEN_METEO_BASE_URL,
+            proxy_token=settings.OPEN_METEO_PROXY_TOKEN,
             rate_limit_wait_s=MINUTELY_WAIT_S if use == "heatmap" else None,
         )
         if use == "checkpoints":
