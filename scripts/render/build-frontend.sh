@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build command of the Render static site (render.yaml, service weather-truck-routing).
+# Build command of the Render static site (render.yaml, service stormline).
 #
 # Render runs it from the repo root with Node from NODE_VERSION. pnpm comes from corepack at
 # the version pinned in the root package.json ("packageManager"), so Render's build image

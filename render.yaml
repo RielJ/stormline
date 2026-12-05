@@ -13,7 +13,7 @@
 services:
   # ------------------------------------------------------------------ API (Django Ninja)
   - type: web
-    name: rielj-truck-routing-api
+    name: stormline-api
     runtime: python
     plan: free
     # Same region as the Key Value instance: a free web service reaches it over Render's
@@ -41,7 +41,7 @@ services:
         generateValue: true
       # The static site below. The API allows this one origin and no other (ticket 15).
       - key: CORS_ALLOWED_ORIGINS
-        value: https://rielj-truck-routing.onrender.com
+        value: https://stormline.onrender.com
       # Per-visitor rate limits: Cloudflare, in front of every onrender.com service, sets
       # this header to the real client address (see config/settings.py, client IP).
       - key: CLIENT_IP_HEADER
@@ -84,12 +84,12 @@ services:
       - key: REDIS_URL
         fromService:
           type: keyvalue
-          name: rielj-truck-routing-cache
+          name: stormline-cache
           property: connectionString
 
   # ------------------------------------------------------------------ cache
   - type: keyvalue
-    name: rielj-truck-routing-cache
+    name: stormline-cache
     plan: free
     region: oregon
     # A cache: when the free instance's memory is full, drop the least recently used keys
@@ -100,7 +100,7 @@ services:
 
   # ------------------------------------------------------------------ frontend (static)
   - type: web
-    name: rielj-truck-routing
+    name: stormline
     runtime: static
     # Runs from the repo root: one pnpm lockfile for the workspace.
     buildCommand: bash scripts/render/build-frontend.sh
@@ -128,4 +128,4 @@ services:
       # The API's public URL, without a trailing slash. Read at build time (Vite), so a
       # change needs a new frontend deploy.
       - key: VITE_API_BASE_URL
-        value: https://rielj-truck-routing-api.onrender.com
+        value: https://stormline-api.onrender.com
