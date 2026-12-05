@@ -27,6 +27,9 @@ export function planQueryOptions(submission: PlanSubmission | null) {
     enabled: submission !== null,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
+    // A failed plan stays failed: a component mounting later (the failure card, the
+    // planner after the landing's exit) must not send it again. Only Retry asks.
+    retryOnMount: false,
   });
 }
 
