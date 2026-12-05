@@ -16,6 +16,7 @@ import {
   type AmbientFade,
   type AmbientMode,
 } from "@/features/ambient-trucks/ambient-control";
+import { createCameraSettle, REFILL_MS, RETIRE_MS } from "@/features/ambient-trucks/camera-settle";
 import {
   INTERSTATES,
   randomSeed,
@@ -36,8 +37,9 @@ import {
 import {
   createPocketField,
   crossesPocket,
-  type PocketField,
   type PocketFrame,
+  type PocketImage,
+  type WaterCheck,
 } from "@/features/ambient-trucks/pockets";
 import {
   planObstacles,
@@ -47,13 +49,26 @@ import {
   type Obstacle,
   type Px,
 } from "@/features/ambient-trucks/spawn-filter";
+import { landRuns, syntheticRoads, totalLength } from "@/features/ambient-trucks/synthetic-roads";
+import type { ZoneBounds } from "@/features/heatmap/risk-zones";
 import { usePlaybackStore } from "@/features/playback/playback-store";
 import { usePlanStatus, useShownPlan } from "@/features/trip-form/plan-status";
 import { useDraftOpen } from "@/features/trip-form/trip-store";
 
-/** From this zoom the trips use the style's own motorways and trunk roads. */
+/**
+ * From this zoom the trips use only the style's own roads, which it draws plainly. Below it
+ * they also use the US Interstates and, where those and the style's few roads leave the view
+ * bare (outside the US), made-up curves over land.
+ */
 const ROAD_ZOOM = 6;
 const ROAD_CLASSES = ["motorway", "trunk"];
+/** Lesser roads, used only when the motorways and trunk roads in view are too few. */
+const FALLBACK_CLASSES = ["motorway", "trunk", "primary"];
+/** Fewer clear road pixels than this many viewport widths and the view counts as bare. */
+const BARE_WIDTHS = 3;
+/** Retry a recompute this long after one made while tiles were still loading, a few times. */
+const TILES_RETRY_MS = 600;
+const TILES_RETRIES = 5;
 const TRIPS_SOURCE = "ambient-trips";
 const FRAGMENT_LAYER = "ambient-trip-fragments";
 const TRUCK_LAYER = "ambient-trip-trucks";
@@ -64,7 +79,7 @@ const TRIPS_FRAME_MS = 33;
 /** Pockets drift well under a pixel a second; four moves a second, eased by MapLibre, is plenty. */
 const POCKETS_FRAME_MS = 250;
 /** Quiet time after a scene change before the safe stretches are recomputed. */
-const SETTLE_MS = 120;
+const SCENE_SETTLE_MS = 120;
 
 const INTERSTATE_LINES: readonly (readonly LonLat[])[] = Object.values(INTERSTATES);
 
@@ -93,15 +108,22 @@ function truckIcon(tone: Tone): ImageData {
   return ctx.getImageData(0, 0, width, height);
 }
 
-/** A canvas holding one pocket's image, painted once. */
-function pocketCanvas({ width, height, data }: PocketField["pockets"][number]["image"]) {
-  const canvas = document.createElement("canvas");
+/** Copies a pocket's image (painted at its restart) into its canvas, resizing it to fit. */
+function drawPocket(canvas: HTMLCanvasElement, { width, height, data }: PocketImage) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas is unavailable");
   ctx.putImageData(new ImageData(data, width, height), 0, 0);
-  return canvas;
+}
+
+/**
+ * Makes the map upload a changed canvas once: a canvas source with `animate: false` re-reads
+ * its canvas only while playing (or when its size changes).
+ */
+function uploadCanvas(source: CanvasSource) {
+  source.play();
+  requestAnimationFrame(() => requestAnimationFrame(() => source.pause()));
 }
 
 type Coordinates = [[number, number], [number, number], [number, number], [number, number]];
@@ -118,10 +140,79 @@ function firstSymbolLayer(map: MapLibreMap): string | undefined {
   return map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
 }
 
-const ROAD_FILTER: FilterSpecification = ["match", ["get", "class"], ROAD_CLASSES, true, false];
+const roadFilter = (classes: string[]): FilterSpecification => [
+  "match",
+  ["get", "class"],
+  classes,
+  true,
+  false,
+];
 
-/** The motorways and trunk roads the style draws in view; none in a style without roads. */
-function styleRoads(map: MapLibreMap): LonLat[][] {
+/** Pockets keep this far (CSS px) from an element they avoid, for their soft rim. */
+const AVOID_PAD_PX = 12;
+
+/**
+ * The on-screen boxes of every element marked `data-ambient-avoid` (the landing hero's
+ * text), as [west, south, east, north] on `map`. Empty once the landing is gone.
+ */
+function avoidBounds(map: MapLibreMap): ZoneBounds[] {
+  const canvas = map.getCanvas().getBoundingClientRect();
+  return [...document.querySelectorAll("[data-ambient-avoid]")].flatMap((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return [];
+    const left = r.left - canvas.left - AVOID_PAD_PX;
+    const top = r.top - canvas.top - AVOID_PAD_PX;
+    const right = r.right - canvas.left + AVOID_PAD_PX;
+    const bottom = r.bottom - canvas.top + AVOID_PAD_PX;
+    const nw = map.unproject([left, top]);
+    const se = map.unproject([right, bottom]);
+    return [[nw.lng, se.lat, se.lng, nw.lat] satisfies ZoneBounds];
+  });
+}
+
+/** The visible map as [west, south, east, north]. */
+function viewBounds(map: MapLibreMap): ZoneBounds {
+  const b = map.getBounds();
+  return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+}
+
+/** True when any point of a screen-space stretch is inside a `width` × `height` canvas. */
+function onScreen(stretch: readonly Px[], width: number, height: number): boolean {
+  return stretch.some(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height);
+}
+
+/**
+ * Where the style draws water at [lon, lat], for placing pockets: undefined while tiles are
+ * still loading, and null off screen, where a pocket's tint can't be seen.
+ * `rendered` is false until the map has drawn a frame since the camera last moved: before
+ * that the view's tiles are not even requested, so `areTilesLoaded` would answer true early.
+ */
+function waterCheck(map: MapLibreMap, rendered: () => boolean): WaterCheck {
+  const at = waterAt(map);
+  return (lon, lat) => {
+    const p = map.project([lon, lat]);
+    const { clientWidth: width, clientHeight: height } = map.getCanvas();
+    if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return null;
+    if (!rendered() || !map.areTilesLoaded()) return undefined;
+    return at(p);
+  };
+}
+
+/** True where the style draws water at a screen point; never in a style without water. */
+function waterAt(map: MapLibreMap): (p: Px) => boolean {
+  const layers = map
+    .getStyle()
+    .layers.filter(
+      (layer) =>
+        layer.type === "fill" && "source-layer" in layer && layer["source-layer"] === "water",
+    )
+    .map((layer) => layer.id);
+  if (layers.length === 0) return () => false;
+  return (p) => map.queryRenderedFeatures([p.x, p.y], { layers }).length > 0;
+}
+
+/** The roads of `classes` the style draws in view; none in a style without roads. */
+function styleRoads(map: MapLibreMap, classes: string[] = ROAD_CLASSES): LonLat[][] {
   const layers = map
     .getStyle()
     .layers.filter(
@@ -133,7 +224,7 @@ function styleRoads(map: MapLibreMap): LonLat[][] {
     .map((layer) => layer.id);
   if (layers.length === 0) return [];
   return map
-    .queryRenderedFeatures({ layers, filter: ROAD_FILTER })
+    .queryRenderedFeatures({ layers, filter: roadFilter(classes) })
     .flatMap((feature): LonLat[][] => {
       const { geometry } = feature;
       if (geometry.type === "LineString")
@@ -142,6 +233,33 @@ function styleRoads(map: MapLibreMap): LonLat[][] {
         return geometry.coordinates.map((part) => part.map(([x, y]) => [x ?? 0, y ?? 0]));
       return [];
     });
+}
+
+/**
+ * The stretches of road in view a micro-trip may drive (screen pixels), clear of
+ * `obstacles`: the style's motorways and trunk roads; below ROAD_ZOOM also the Interstates,
+ * plus made-up curves over land when those leave the view bare; from ROAD_ZOOM primary roads
+ * too when the bigger ones are few.
+ */
+function clearRoads(
+  map: MapLibreMap,
+  { obstacles, project, seed }: { obstacles: Obstacle[]; project: (p: LonLat) => Px; seed: number },
+): Px[][] {
+  const canvas = map.getCanvas();
+  const viewport = { width: canvas.clientWidth, height: canvas.clientHeight };
+  const clear = (roads: readonly (readonly Px[])[]) =>
+    safeRuns({ roads, obstacles, viewport, minLengthPx: 2 * FRAGMENT_PX + 20 });
+  const bare = (runs: readonly (readonly Px[])[]) =>
+    totalLength(runs) < BARE_WIDTHS * viewport.width;
+
+  const low = map.getZoom() < ROAD_ZOOM;
+  const real = [...styleRoads(map), ...(low ? INTERSTATE_LINES : [])];
+  const runs = clear(real.map((road) => road.map(project)));
+  if (!bare(runs)) return runs;
+  if (!low) return clear(styleRoads(map, FALLBACK_CLASSES).map((road) => road.map(project)));
+  const isWater = waterAt(map);
+  const made = syntheticRoads({ seed, viewport }).flatMap((road) => landRuns(road, isWater));
+  return [...runs, ...clear(made)];
 }
 
 /** A value fading between 0 and 1 on an ease, restartable from its current frame. */
@@ -197,16 +315,46 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
   const outMs = still ? timing.layer.out.reduced : timing.layer.out.duration;
   const before = firstSymbolLayer(map);
 
-  // Pockets: each painted once into its own canvas source.
+  // Pockets: each painted once per cycle (never per frame) into its own canvas source.
   const field = createPocketField({ seed, still });
-  let pocketFrames = field.frame(performance.now() / 1000);
-  for (const [i, { spec, image }] of field.pockets.entries()) {
+  // Whether the map has drawn (and so requested this view's tiles) since the camera moved.
+  let rendered = false;
+  const onRender = () => {
+    rendered = true;
+  };
+  // Ambient decisions wait until the camera has been still for SETTLE_MS.
+  const camera = createCameraSettle();
+  const onMoveStart = () => {
+    rendered = false;
+    camera.moved(performance.now());
+  };
+  const onCameraMove = () => camera.moved(performance.now());
+  map.on("render", onRender);
+  map.on("movestart", onMoveStart);
+  map.on("move", onCameraMove);
+  map.on("resize", onCameraMove);
+  const isWater = waterCheck(map, () => rendered);
+  /** Bumped when the camera settles, so placed pockets are checked for water again. */
+  let waterVersion = 0;
+  const pocketOptions = () => ({ avoid: avoidBounds(map), isWater, waterVersion });
+  let pocketFrames = field.frame(performance.now() / 1000, viewBounds(map), pocketOptions());
+  /** The image last copied into each pocket's canvas. */
+  const drawn = new Map<number, PocketImage>();
+  for (const [i, { spec }] of field.pockets.entries()) {
     const id = `${POCKET_PREFIX}${spec.id}`;
     const frame = pocketFrames[i];
     if (!frame) continue;
+    // A pocket waiting for a place on land starts with a 1 px canvas, drawn on its first image.
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    if (frame.image) {
+      drawPocket(canvas, frame.image);
+      drawn.set(spec.id, frame.image);
+    }
     map.addSource(id, {
       type: "canvas",
-      canvas: pocketCanvas(image),
+      canvas,
       coordinates: cornersOf(frame),
       animate: false,
     });
@@ -290,6 +438,11 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
   let generation = 0;
   let paths: SpawnPath[] = [];
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The camera is still moving: ambient decisions are frozen. */
+  let moving = false;
+  /** Changes every recompute, so made-up roads differ from one view to the next. */
+  let roadSeed = seed;
+  let retries = 0;
 
   const project = (p: LonLat): Px => {
     const q = map.project([p[0], p[1]]);
@@ -301,40 +454,62 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
   };
 
   /** The clear stretches of road in view; in the static view, clear of the Trip plan too. */
-  function recompute() {
+  function recompute(burst = false) {
     settleTimer = undefined;
-    if (map.isMoving()) return; // moveend calls back
+    if (map.isMoving()) {
+      camera.moved(performance.now()); // the next settle calls back
+      return;
+    }
+    // Until the tiles are in, the roads and the water are not known yet: look again soon.
+    if (!map.areTilesLoaded() && retries < TILES_RETRIES) {
+      retries++;
+      settleTimer = setTimeout(() => recompute(burst), TILES_RETRY_MS);
+    }
     const now = performance.now();
     const zoom = map.getZoom();
-    const roads = zoom >= ROAD_ZOOM ? styleRoads(map) : INTERSTATE_LINES;
-    const canvas = map.getCanvas();
     const obstacles = scene.mode === "static" ? projectObstacles(scene.obstacles, project) : [];
-    const runs = safeRuns({
-      roads: roads.map((road) => road.map(project)),
-      obstacles,
-      viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
-      minLengthPx: 2 * FRAGMENT_PX + 20,
-    });
+    roadSeed = (roadSeed + 0x9e3779b9) >>> 0;
+    const runs = clearRoads(map, { obstacles, project, seed: roadSeed });
     paths = runs.map((run) => run.map(unprojectWorld));
-    // A trip the camera or the Trip plan has moved too close leaves.
-    if (fleet && scene.mode === "static") {
+    // A trip the camera has left behind, or the Trip plan has moved too close, leaves, so
+    // the trips in the new view can spawn.
+    if (fleet) {
+      const canvas = map.getCanvas();
       const blocked = fleet.trips
         .remaining(now, zoom)
-        .filter(
-          ({ stretch }) =>
-            !stretchIsClear({ stretch: stretch.map((p) => project(toLonLat(p))), obstacles }),
-        )
+        .filter(({ stretch }) => {
+          const px = stretch.map((p) => project(toLonLat(p)));
+          return (
+            !onScreen(px, canvas.clientWidth, canvas.clientHeight) ||
+            !stretchIsClear({ stretch: px, obstacles })
+          );
+        })
         .map(({ id }) => id);
-      fleet.trips.retire(blocked, now, outMs);
+      fleet.trips.retire(blocked, now, still ? outMs : RETIRE_MS);
+      // Refill the new view in a short burst, then the usual respawn cadence resumes.
+      if (burst && paths.length > 0) fleet.trips.refill(now, REFILL_MS);
     }
   }
 
+  /** A scene change: look at the roads again soon. */
   const settle = () => {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(recompute, SETTLE_MS);
+    retries = 0;
+    waterVersion++;
+    settleTimer = setTimeout(recompute, SCENE_SETTLE_MS);
   };
-  map.on("moveend", settle);
-  map.on("resize", settle);
+
+  /**
+   * The camera has been still: one refresh. Pockets out of view, over water or under the hero
+   * place again on their next frame (the water version is new); trips offscreen retire and the
+   * view refills.
+   */
+  function refreshView() {
+    clearTimeout(settleTimer);
+    retries = 0;
+    waterVersion++;
+    recompute(true);
+  }
 
   function setScene(next: Scene) {
     const now = performance.now();
@@ -373,35 +548,55 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
   let lastPockets = -Infinity;
   let tripsKey = "";
   const pocketOpacity = new Map<number, number>();
-  let pocketsPlaced = false;
+  const pocketCorners = new Map<number, string>();
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
     const layerOpacity = layerFade.value(now);
     const zoom = map.getZoom();
 
-    // Pockets: move their corners and fade them, a few times a second.
+    moving = camera.moving(now);
+    if (camera.settled(now)) refreshView();
+
+    // Pockets: move their corners and fade them, a few times a second. While the camera moves
+    // they keep their placement (and ask for no water); they decide again once it settles.
     if (now - lastPockets >= POCKETS_FRAME_MS) {
       lastPockets = now;
       const shown = pocketsFade.value(now) * layerOpacity;
-      pocketFrames = field.frame(now / 1000);
+      pocketFrames = field.frame(now / 1000, viewBounds(map), {
+        ...pocketOptions(),
+        frozen: moving,
+      });
       for (const pocket of pocketFrames) {
         const id = `${POCKET_PREFIX}${pocket.id}`;
-        if (!still || !pocketsPlaced)
+        // A new image only at a restart: copy it into the canvas and have the map upload it.
+        if (pocket.image && drawn.get(pocket.id) !== pocket.image) {
+          const source = map.getSource<CanvasSource>(id);
+          drawn.set(pocket.id, pocket.image);
+          if (source) {
+            drawPocket(source.getCanvas(), pocket.image);
+            uploadCanvas(source);
+          }
+        }
+        // Still pockets only move when the camera leaves them behind.
+        const corners = pocket.corners.flat().join(",");
+        if (pocketCorners.get(pocket.id) !== corners) {
+          pocketCorners.set(pocket.id, corners);
           map.getSource<CanvasSource>(id)?.setCoordinates(cornersOf(pocket));
+        }
         const opacity = Math.round(pocket.opacity * shown * 1000) / 1000;
         if (pocketOpacity.get(pocket.id) !== opacity) {
           pocketOpacity.set(pocket.id, opacity);
           map.setPaintProperty(id, "raster-opacity", opacity);
         }
       }
-      pocketsPlaced = true;
     }
 
     // Micro-trips: spawn while the layer is shown; leaving fleets only fade out.
     const view: StepView = {
       zoom,
       paths,
+      paused: moving,
       prefers:
         scene.mode === "idle" ? (stretch) => crossesPocket(stretch, pocketFrames) : undefined,
     };
@@ -424,7 +619,8 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
     // For tests: what the layer shows, or is fading to.
     const shown = layerFade.target() > 0;
     const count = shown && fleet ? fleet.trips.count() : 0;
-    const pockets = shown && pocketsFade.target() > 0 ? field.pockets.length : 0;
+    const pockets =
+      shown && pocketsFade.target() > 0 ? pocketFrames.filter((p) => p.shown).length : 0;
     setData(map, "ambientTrucks", count > 0 ? "on" : undefined);
     setData(map, "ambientCount", String(count));
     setData(map, "ambientPockets", String(pockets));
@@ -438,8 +634,10 @@ function runAmbient(map: MapLibreMap, { seed, still }: { seed: number; still: bo
       cancelAnimationFrame(frame);
       clearTimeout(settleTimer);
       unsubscribe();
-      map.off("moveend", settle);
-      map.off("resize", settle);
+      map.off("render", onRender);
+      map.off("movestart", onMoveStart);
+      map.off("move", onCameraMove);
+      map.off("resize", onCameraMove);
       for (const key of ["ambientTrucks", "ambientCount", "ambientPockets", "ambientMotion"])
         setData(map, key, undefined);
       // The map may already be gone (unmount) or mid style swap.

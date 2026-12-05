@@ -30,10 +30,10 @@ export async function expectAmbientPockets(
   await expect(ambientMap(page)).toHaveAttribute("data-ambient-pockets", countIn(min, max));
 }
 
-/** A pattern matching the whole numbers `min` to `max` (single digits only). */
+/** A pattern matching the whole numbers `min` to `max`. */
 function countIn(min: number, max: number): RegExp {
-  if (min < 0 || max > 9 || min > max) throw new Error(`Unsupported range ${min}..${max}`);
-  return new RegExp(`^[${min}-${max}]$`);
+  if (min < 0 || min > max) throw new Error(`Unsupported range ${min}..${max}`);
+  return new RegExp(`^(${Array.from({ length: max - min + 1 }, (_, i) => min + i).join("|")})$`);
 }
 
 /**

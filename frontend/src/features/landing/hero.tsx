@@ -61,6 +61,8 @@ export function Hero() {
     <section
       aria-labelledby="landing-headline"
       data-testid="landing-hero"
+      // Weather pockets keep off the hero text (ambient-trucks).
+      data-ambient-avoid
       className={cn(
         "pointer-events-none absolute z-20 grid gap-[18px]",
         phone

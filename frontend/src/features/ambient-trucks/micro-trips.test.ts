@@ -60,13 +60,16 @@ test("world coordinates round-trip to [lon, lat]", () => {
   expect(lat).toBeCloseTo(40, 9);
 });
 
-test("an hour of idle micro-trips never shows more than eight, with bounded source data", () => {
+const IDLE_MAX = AMBIENT_TIMING.idle.max;
+
+test("an hour of idle micro-trips never shows more than twelve, with bounded source data", () => {
+  expect(IDLE_MAX).toBe(12);
   const { maxCount, maxFeatures, maxPoints, counts } = simulate({ seed: 7, seconds: 3600 });
-  expect(maxCount).toBeLessThanOrEqual(8);
+  expect(maxCount).toBeLessThanOrEqual(IDLE_MAX);
   expect(maxCount).toBeGreaterThan(0);
   // Two fragments and a marker per trip; a fragment is a few points of a short stretch.
-  expect(maxFeatures).toBeLessThanOrEqual(8 * 3);
-  expect(maxPoints).toBeLessThanOrEqual(8 * 16);
+  expect(maxFeatures).toBeLessThanOrEqual(IDLE_MAX * 3);
+  expect(maxPoints).toBeLessThanOrEqual(IDLE_MAX * 16);
   // Trips keep coming and going rather than all spawning once.
   expect(new Set(counts.slice(600)).size).toBeGreaterThan(1);
 });
@@ -103,7 +106,7 @@ test("still micro-trips stay where they spawned", () => {
     now: 0,
   });
   trips.step(0, { zoom: ZOOM, paths: PATHS });
-  expect(trips.count()).toBe(8);
+  expect(trips.count()).toBe(IDLE_MAX);
   const truckAt = (now: number) =>
     trips
       .features(now, ZOOM, 1)
@@ -112,7 +115,7 @@ test("still micro-trips stay where they spawned", () => {
   const first = truckAt(0);
   for (let now = 0; now <= 120_000; now += 1000) trips.step(now, { zoom: ZOOM, paths: PATHS });
   expect(truckAt(120_000)).toEqual(first);
-  expect(trips.count()).toBe(8);
+  expect(trips.count()).toBe(IDLE_MAX);
 });
 
 test("a drained fleet fades out and never spawns again", () => {
@@ -144,4 +147,32 @@ test("a micro-trip's fragment is about 25 px either side of its marker", () => {
     }
     expect(px).toBeCloseTo(FRAGMENT_PX, 3);
   }
+});
+
+test("a paused fleet spawns nothing new; live trips keep going", () => {
+  const trips = createMicroTrips({ seed: 5, config: AMBIENT_TIMING.idle, motion: MOVING, now: 0 });
+  let now = 0;
+  for (; now <= 10_000; now += 100) trips.step(now, { zoom: ZOOM, paths: PATHS });
+  expect(trips.count()).toBeGreaterThan(0);
+  // Paused for a minute: every trip runs its course and none replaces it.
+  for (; now <= 70_000; now += 100) trips.step(now, { zoom: ZOOM, paths: PATHS, paused: true });
+  expect(trips.count()).toBe(0);
+});
+
+test("refill brings the fleet back to full within about two seconds, then the usual cadence", () => {
+  const { max } = AMBIENT_TIMING.idle;
+  const trips = createMicroTrips({ seed: 5, config: AMBIENT_TIMING.idle, motion: MOVING, now: 0 });
+  let now = 0;
+  for (; now <= 5_000; now += 100) trips.step(now, { zoom: ZOOM, paths: PATHS });
+  // The camera moved on: every trip leaves, and the fleet stood paused meanwhile.
+  const ids = trips.remaining(now, ZOOM).map((t) => t.id);
+  trips.retire(ids, now, 400);
+  for (const end = now + 2_000; now <= end; now += 100)
+    trips.step(now, { zoom: ZOOM, paths: PATHS, paused: true });
+  expect(trips.count()).toBe(0);
+  // Settled: refill. Full by 1.6 s (plus a trip's own fade-in), not one respawn at a time.
+  trips.refill(now, 1_600);
+  const start = now;
+  for (; now <= start + 2_000; now += 100) trips.step(now, { zoom: ZOOM, paths: PATHS });
+  expect(trips.count()).toBe(max);
 });

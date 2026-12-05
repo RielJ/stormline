@@ -93,8 +93,8 @@ test("Flow 6 step 4: with motion on, the landing's micro-trips move and its pock
   const map = ambientMap(page);
   await expect(map).toHaveAttribute("data-ambient-motion", "moving");
   await expect(map).toHaveAttribute("data-ambient-trucks", "on");
-  await expectAmbientCount(page, { min: 1, max: 8 });
-  await expectAmbientPockets(page, { min: 2, max: 4 });
+  await expectAmbientCount(page, { min: 1, max: 12 });
+  await expectAmbientPockets(page, { min: 2, max: 7 });
 });
 
 test("Flow 6 step 5: the Describe command bar takes text while the camera still moves", async ({

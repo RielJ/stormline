@@ -76,6 +76,8 @@ export type StepView = {
   paths: readonly SpawnPath[];
   /** True for a stretch that drives through a weather pocket; those are preferred. */
   prefers?: (stretch: readonly World[]) => boolean;
+  /** The camera is moving: trips already live keep going, but nothing new spawns. */
+  paused?: boolean;
 };
 
 export type TripFeatureProps = {
@@ -99,6 +101,11 @@ export type MicroTrips = {
   features(now: number, zoom: number, layerOpacity: number): TripFeature[];
   /** Each live trip's id and the stretch it has still to cover (fragment included). */
   remaining(now: number, zoom: number): { id: number; stretch: World[] }[];
+  /**
+   * Refills the fleet quickly: every empty slot, and every slot freed within `ms`, spawns after
+   * a short staggered delay instead of the usual respawn wait. The usual cadence resumes after.
+   */
+  refill(now: number, ms: number): void;
   /** Starts fading these trips out now, over `fadeMs` (the per-trip fade by default). */
   retire(ids: readonly number[], now: number, fadeMs?: number): void;
   /** Retires every trip over `fadeMs` and never spawns again. */
@@ -186,6 +193,8 @@ export function createMicroTrips({
   let nextId = 1;
   let changes = 0;
   let draining = false;
+  /** While `now < burst.until`, a freed slot respawns within a short stagger, not `respawnMs`. */
+  let burst = { until: -Infinity, ms: 0 };
   const slots: Slot[] = Array.from({ length: config.max }, () => ({
     trip: null,
     spawnAt: motion.still ? now : now + between(random, config.firstSpawnMs),
@@ -274,19 +283,33 @@ export function createMicroTrips({
     }
   }
 
+  /** When a slot freed at `time` spawns again. */
+  function respawnAt(time: number): number {
+    if (motion.still) return time;
+    if (time < burst.until) return time + between(random, [0, burst.ms / 2]);
+    return time + between(random, config.respawnMs);
+  }
+
   return {
+    refill(time, ms) {
+      if (motion.still || draining) return;
+      burst = { until: time + ms, ms };
+      for (const slot of slots) {
+        if (!slot.trip) slot.spawnAt = Math.min(slot.spawnAt, time + between(random, [0, ms]));
+      }
+    },
     step(time, view) {
       for (const slot of slots) {
         if (slot.trip && time >= slot.trip.endsAt) {
           slot.trip = null;
-          slot.spawnAt = time + (motion.still ? 0 : between(random, config.respawnMs));
+          slot.spawnAt = respawnAt(time);
           changes++;
         }
-        if (draining || slot.trip || time < slot.spawnAt) continue;
+        if (draining || view.paused || slot.trip || time < slot.spawnAt) continue;
         slot.trip = spawn(time, view);
         if (slot.trip) changes++;
         // Nothing clear to drive on: try again after the usual wait.
-        else if (!motion.still) slot.spawnAt = time + between(random, config.respawnMs);
+        else if (!motion.still) slot.spawnAt = respawnAt(time);
       }
     },
     count: () => live().length,

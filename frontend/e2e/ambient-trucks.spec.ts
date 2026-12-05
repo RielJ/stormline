@@ -10,14 +10,14 @@ import {
 } from "./support/ambient";
 
 // Under the project default (reduced motion): the layer still shows, but nothing moves.
-test("Flow 6 step 3: the idle map shows still micro-trips and two to four weather pockets under reduced motion", async ({
+test("Flow 6 step 3: the idle map shows still micro-trips and three to seven weather pockets under reduced motion", async ({
   page,
 }) => {
   await openApp(page);
   const map = ambientMap(page);
   await expect(map).toHaveAttribute("data-ambient-trucks", "on");
   await expect(map).toHaveAttribute("data-ambient-motion", "still");
-  await expectAmbientPockets(page, { min: 2, max: 4 });
+  await expectAmbientPockets(page, { min: 3, max: 7 });
 });
 
 test(
@@ -25,7 +25,7 @@ test(
   { tag: "@cross-browser" },
   async ({ page }) => {
     await openApp(page);
-    await expectAmbientPockets(page, { min: 2, max: 4 });
+    await expectAmbientPockets(page, { min: 3, max: 7 });
 
     const heatmap = page.waitForResponse(
       (response) => response.url().includes("/api/heatmap/") && response.ok(),
@@ -39,7 +39,7 @@ test(
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("the idle map drives up to eight micro-trips through two to four pockets, with no weather request", async ({
+  test("the idle map drives up to twelve micro-trips through three to seven pockets, with no weather request", async ({
     page,
   }) => {
     const requests = recordRequests(page);
@@ -47,8 +47,8 @@ test.describe("with motion", () => {
     const map = ambientMap(page);
     await expect(map).toHaveAttribute("data-ambient-motion", "moving");
     await expect(map).toHaveAttribute("data-ambient-trucks", "on");
-    await expectAmbientCount(page, { min: 1, max: 8 });
-    await expectAmbientPockets(page, { min: 2, max: 4 });
+    await expectAmbientCount(page, { min: 1, max: 12 });
+    await expectAmbientPockets(page, { min: 3, max: 7 });
     expect(requests.unexpected()).toEqual([]);
   });
 

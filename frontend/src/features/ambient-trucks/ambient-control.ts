@@ -14,11 +14,11 @@ export const AMBIENT_TIMING = {
   },
   /** One micro-trip fades in, drives, then fades out (several seconds each way). */
   trip: { fadeMs: 3000, ease: EASES.out },
-  /** Up to eight while the landing or the Trip editor is idle. */
+  /** Up to twelve while the landing or the Trip editor is idle. */
   idle: {
-    max: 8,
-    firstSpawnMs: [0, 6000],
-    respawnMs: [1500, 5000],
+    max: 12,
+    firstSpawnMs: [0, 1500],
+    respawnMs: [600, 2000],
     driveMs: [8000, 12000],
     speedPx: [8, 14],
   },
@@ -31,7 +31,7 @@ export const AMBIENT_TIMING = {
     speedPx: [6, 10],
   },
   /** A pocket drifts for one cycle, fading in at its start and out at its end. */
-  pocket: { fadeMs: 6000, cycleS: [120, 180], ease: EASES.out },
+  pocket: { fadeMs: 5000, cycleS: [60, 90], ease: EASES.out },
 } as const;
 
 export type AmbientFade = {
@@ -70,7 +70,7 @@ export function onAmbientFade(listener: Listener): () => void {
 
 /**
  * What the ambient layer shows:
- * - `idle`: up to eight micro-trips and two to four weather pockets (no Trip plan shown, or
+ * - `idle`: up to twelve micro-trips and three to five weather pockets (no Trip plan shown, or
  *   the Trip editor is open).
  * - `static`: at most three micro-trips beside a static Trip plan, no pockets.
  * - `off`: nothing (planning, the reveal and playback).
