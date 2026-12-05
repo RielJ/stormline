@@ -77,6 +77,7 @@ def known_share(body: dict[str, Any]) -> float:
 def test_providers_are_distinct_display_names_in_a_fixed_order():
     meta = forecast_meta(
         planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
         used=[
             series("fixture", RECORDED_NOW),
             series("open-meteo", RECORDED_NOW),
@@ -92,6 +93,7 @@ def test_providers_are_distinct_display_names_in_a_fixed_order():
 def test_an_unlisted_provider_keeps_its_name_after_the_listed_ones():
     meta = forecast_meta(
         planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
         used=[series("fake", RECORDED_NOW), series("open-meteo", RECORDED_NOW)],
         checkpoints=[],
         stale_after_s=3600,
@@ -103,6 +105,7 @@ def test_updated_at_is_the_oldest_series_and_stale_at_adds_the_threshold():
     oldest = RECORDED_NOW - timedelta(hours=3)
     meta = forecast_meta(
         planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
         used=[series("nws", oldest + timedelta(minutes=5)), series("open-meteo", oldest)],
         checkpoints=[checkpoint("low")],
         stale_after_s=1800,
@@ -115,6 +118,7 @@ def test_coverage_counts_only_checkpoints_with_a_known_risk_level():
     levels: list[CheckpointRiskLevel] = ["low", "unknown", "high", "unknown", "severe"]
     meta = forecast_meta(
         planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
         used=[series("nws", RECORDED_NOW)],
         checkpoints=[checkpoint(level) for level in levels],
         stale_after_s=3600,
@@ -125,6 +129,7 @@ def test_coverage_counts_only_checkpoints_with_a_known_risk_level():
 def test_nothing_used_gives_empty_providers_null_times_and_zero_coverage():
     meta = forecast_meta(
         planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
         used=[],
         checkpoints=[checkpoint("unknown"), checkpoint("unknown")],
         stale_after_s=3600,
@@ -134,14 +139,41 @@ def test_nothing_used_gives_empty_providers_null_times_and_zero_coverage():
 
 
 def test_no_checkpoints_is_zero_coverage():
-    meta = forecast_meta(planned_at=RECORDED_NOW, used=[], checkpoints=[], stale_after_s=3600)
+    meta = forecast_meta(
+        planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW,
+        used=[],
+        checkpoints=[],
+        stale_after_s=3600,
+    )
     assert meta.coverage == 0
+
+
+@pytest.mark.parametrize(
+    ("depart_offset", "replay"),
+    [
+        (timedelta(seconds=-1), True),
+        (timedelta(days=-29), True),
+        (timedelta(0), False),
+        (timedelta(days=7), False),
+    ],
+)
+def test_replay_is_true_only_when_the_departure_had_passed(depart_offset, replay):
+    meta = forecast_meta(
+        planned_at=RECORDED_NOW,
+        depart_utc=RECORDED_NOW + depart_offset,
+        used=[],
+        checkpoints=[],
+        stale_after_s=3600,
+    )
+    assert meta.replay is replay
 
 
 def test_times_are_utc():
     chicago = datetime(2026, 12, 3, 6, 0, tzinfo=ZoneInfo("America/Chicago"))
     meta = forecast_meta(
         planned_at=chicago,
+        depart_utc=chicago,
         used=[series("nws", chicago)],
         checkpoints=[checkpoint("low")],
         stale_after_s=60,
@@ -178,6 +210,39 @@ def test_a_fixture_trip_plan_reports_its_forecast_source(post_plan):
     assert utc(forecast["stale_at"]) == RECORDED_NOW + timedelta(hours=3)
     assert forecast["coverage"] == pytest.approx(known_share(body))
     assert forecast["coverage"] == 1
+
+
+def test_a_future_departure_is_not_a_replay(post_plan):
+    with time_machine.travel(RECORDED_NOW, tick=False):
+        body = post_plan(weather_fixture(WOODRIDGE_DENVER))
+
+    assert body["forecast"]["replay"] is False
+
+
+@pytest.mark.parametrize("departure_local", ["2026-12-02T08:00", "2026-11-05T08:00"])
+def test_a_past_departure_plans_with_fixture_providers_and_is_a_replay(client, departure_local):
+    with (
+        time_machine.travel(RECORDED_NOW, tick=False),
+        use_providers(routing=routing_fixture(), weather=weather_fixture(WOODRIDGE_DENVER)),
+    ):
+        response = client.post(
+            "/api/plan",
+            plan_request(departure_local=departure_local),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["forecast"]["replay"] is True
+    first = body["routes"][0]
+    # The Route is anchored at the requested departure, not at "now".
+    assert utc(first["checkpoints"][0]["eta_utc"]) == datetime.fromisoformat(
+        departure_local
+    ).replace(tzinfo=ZoneInfo("America/Chicago"))
+    arrival = utc(first["eta_utc"])
+    assert arrival is not None and arrival > datetime.fromisoformat(departure_local).replace(
+        tzinfo=ZoneInfo("America/Chicago")
+    )
 
 
 def test_the_stale_threshold_comes_from_settings(post_plan, settings):
@@ -262,6 +327,7 @@ def test_an_all_unknown_trip_plan_has_no_forecast_source(post_plan):
         "updated_at": None,
         "stale_at": None,
         "coverage": 0,
+        "replay": False,
     }
     assert utc(body["forecast"]["planned_at"]) == NWS_RECORDED_AT
 

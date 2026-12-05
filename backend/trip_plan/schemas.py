@@ -80,6 +80,10 @@ class ForecastMeta(ResponseModel):
         le=1,
         description="Share of Checkpoints, across every Route, whose Risk level is known",
     )
+    replay: bool = Field(
+        description="True when the Departure time had passed when this plan was made; past "
+        "hours show model analysis, not a forecast"
+    )
 
 
 class PlanResponse(ResponseModel):

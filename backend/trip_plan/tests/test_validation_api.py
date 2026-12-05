@@ -60,7 +60,9 @@ def test_load_weight_outside_0_to_45000_lb_is_refused(plan, load_lb):
     "departure_local",
     [
         "2026-12-03T06:00",  # exactly now in Chicago
-        "2026-12-03T05:56",  # within the 5-minute grace
+        "2026-12-03T05:30",  # half an hour ago: a Replay
+        "2026-11-04T06:00",  # 29 days ago
+        "2026-11-03T06:00",  # exactly 30 days ago
         "2026-12-10T06:00",  # exactly 7 days ahead
     ],
 )
@@ -69,12 +71,20 @@ def test_departure_inside_the_window_is_accepted(plan, departure_local):
     assert response.status_code == 200, response.content
 
 
-def test_departure_in_the_past_is_refused(plan):
+def test_departure_more_than_30_days_ago_is_refused(plan):
     assert_invalid(
-        plan(departure_local="2026-12-03T05:30"),
+        plan(departure_local="2026-11-02T06:00"),  # 31 days ago
         "departure_local",
-        "Departure time is in the past",
-        "Thu, Dec 10, 6:00 AM CST",
+        "Departure time is more than 30 days ago",
+        "no earlier than Tue, Nov 3, 6:00 AM CST",
+    )
+
+
+def test_departure_just_over_30_days_ago_is_refused(plan):
+    assert_invalid(
+        plan(departure_local="2026-11-03T05:59"),
+        "departure_local",
+        "more than 30 days ago",
     )
 
 
@@ -88,14 +98,14 @@ def test_departure_more_than_7_days_ahead_is_refused(plan):
 
 
 def test_departure_is_read_in_the_origin_zone_not_utc(plan):
-    # 06:30 would be fine in Chicago (12:30Z), but in Toronto (UTC-5) it is 11:30Z, half an
-    # hour before RECORDED_NOW: refused.
+    # 06:30 on 2026-11-03 is 12:30Z in Chicago (inside the 30-day window) but 11:30Z in
+    # Toronto (UTC-5), half an hour before the limit: refused, and the limit is shown in EST.
     response = plan(
         origin=TORONTO,
         destination={"label": "Chicago, IL", "lat": 41.8781, "lon": -87.6298},
-        departure_local="2026-12-03T06:30",
+        departure_local="2026-11-03T06:30",
     )
-    assert_invalid(response, "departure_local", "in the past", "EST")
+    assert_invalid(response, "departure_local", "more than 30 days ago", "EST")
 
 
 def test_departure_with_an_offset_keeps_its_offset(plan):

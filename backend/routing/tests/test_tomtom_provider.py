@@ -9,7 +9,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,7 @@ import httpx
 import pytest
 from django.conf import settings
 
-from core.testing import use_providers
+from core.testing import RECORDED_NOW, use_providers
 from routing.providers.base import RoutingError
 from routing.providers.fixture import RECORDED_TRIPS
 from routing.providers.tomtom import TomTomRoutingProvider, format_depart_at
@@ -89,8 +89,12 @@ class Replay:
             return self.respond(request)
         return httpx.Response(200, json=_body(_recording_for(request)))
 
-    def provider(self, api_key: str = API_KEY) -> TomTomRoutingProvider:
-        return TomTomRoutingProvider(api_key=api_key, transport=httpx.MockTransport(self))
+    def provider(
+        self, api_key: str = API_KEY, now: datetime = RECORDED_NOW
+    ) -> TomTomRoutingProvider:
+        return TomTomRoutingProvider(
+            api_key=api_key, transport=httpx.MockTransport(self), clock=lambda: now
+        )
 
 
 def _routes(provider: TomTomRoutingProvider, slug: str, **kwargs: Any):
@@ -98,6 +102,70 @@ def _routes(provider: TomTomRoutingProvider, slug: str, **kwargs: Any):
     gvw = gross_vehicle_weight_kg(PRESET_LOADS[slug])
     with use_providers():  # clears the provider cache on entry and exit
         return asyncio.run(provider.routes(origin, destination, DEPART, gvw, **kwargs))
+
+
+# ---------------------------------------------------------------- past departures (Replay)
+
+
+def _depart_at(request: httpx.Request) -> datetime:
+    return datetime.fromisoformat(request.url.params["departAt"].replace("Z", "+00:00"))
+
+
+@pytest.mark.parametrize("days_ago", [0.5, 3, 7, 12, 29])
+def test_a_past_departure_is_never_sent_as_departAt(days_ago):
+    now = RECORDED_NOW
+    depart = now - timedelta(days=days_ago)
+    replay = Replay()
+    origin, destination = RECORDED_TRIPS["woodridge-denver"]
+    with use_providers():
+        asyncio.run(replay.provider(now=now).routes(origin, destination, depart, 34_927.0))
+
+    [request] = replay.requests
+    sent = _depart_at(request)
+    assert sent >= now
+    assert sent - now < timedelta(days=7)
+    # Same weekday and time of day (Chicago has no DST change in these weeks).
+    assert (sent - depart) % timedelta(days=7) == timedelta(0)
+
+
+def test_a_future_departure_is_sent_unchanged():
+    replay = Replay()
+    _routes(replay.provider(now=DEPART - timedelta(hours=2)), "woodridge-denver")
+    assert _depart_at(replay.requests[0]) == DEPART
+
+
+def test_a_past_departure_gets_the_same_route_times_as_the_shifted_one():
+    # A Route holds distances and drive times from the origin, never absolute times, so the
+    # plan anchors it at the requested departure whatever departAt was sent.
+    origin, destination = RECORDED_TRIPS["woodridge-denver"]
+    past = DEPART - timedelta(days=10)
+    with use_providers():
+        replayed = asyncio.run(Replay().provider().routes(origin, destination, past, 34_927.0))
+    with use_providers():
+        direct = asyncio.run(
+            Replay()
+            .provider(now=DEPART - timedelta(days=11))
+            .routes(origin, destination, past, 34_927.0)
+        )
+    assert replayed == direct
+    assert replayed[0].profile[-1].drive_time_s == replayed[0].drive_time_s
+
+
+def test_replans_on_the_same_weekday_and_time_share_a_cache_entry():
+    replay = Replay()
+    provider = replay.provider()
+    origin, destination = RECORDED_TRIPS["woodridge-denver"]
+
+    async def three() -> None:
+        for days_ago in (7, 14, 21):
+            await provider.routes(origin, destination, DEPART - timedelta(days=days_ago), 34_927.0)
+        # Another weekday is another entry.
+        await provider.routes(origin, destination, DEPART - timedelta(days=1), 34_927.0)
+
+    with use_providers():
+        asyncio.run(three())
+
+    assert len(replay.requests) == 2
 
 
 # ---------------------------------------------------------------- request parameters

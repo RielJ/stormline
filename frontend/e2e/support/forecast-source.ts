@@ -14,7 +14,9 @@ export function forecastPill(page: Page) {
 
 /** The pill's expand and collapse button: its name is the collapsed source line. */
 export function pillToggle(page: Page) {
-  return forecastPill(page).getByRole("button", { name: /^(Forecast:|Weather unavailable)/ });
+  return forecastPill(page).getByRole("button", {
+    name: /^(Forecast:|Replay|Weather unavailable)/,
+  });
 }
 
 /** Expands the pill by keyboard and waits for its expanded state. */

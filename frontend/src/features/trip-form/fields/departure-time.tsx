@@ -12,8 +12,8 @@ import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 import { useNow } from "@/features/trip-form/use-now";
 
 /**
- * Departure time in the origin's time zone (resolved from its coordinates), limited to now
- * through 7 days ahead. A valid value is committed to the Trip on blur or Enter, so typing
+ * Departure time in the origin's time zone (resolved from its coordinates), limited to 30 days
+ * back (a replay of past weather) through 7 days ahead. A valid value is committed to the Trip on blur or Enter, so typing
  * each part of the date does not plan the Trip again.
  */
 export function DepartureTime() {

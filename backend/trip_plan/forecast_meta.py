@@ -10,6 +10,8 @@
 - `coverage`: the share of Checkpoints, across every Route, whose Risk level is not
   `unknown`; 0 when there are none.
 
+- `replay`: the Departure time had passed at `planned_at`.
+
 With no series used, providers is empty, both times are None and coverage is 0.
 """
 
@@ -31,6 +33,7 @@ PROVIDER_ORDER: dict[str, str] = {
 def forecast_meta(
     *,
     planned_at: datetime,
+    depart_utc: datetime,
     used: Iterable[HourlySeries],
     checkpoints: Sequence[Checkpoint],
     stale_after_s: float,
@@ -55,6 +58,7 @@ def forecast_meta(
         updated_at=updated_at,
         stale_at=stale_at,
         coverage=coverage,
+        replay=_utc(depart_utc) < _utc(planned_at),
     )
 
 

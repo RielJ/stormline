@@ -3,7 +3,6 @@ import { History } from "lucide-react";
 
 import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import { nextHourLocal } from "@/shared/lib/local-time";
 import { useEditorStore } from "@/features/trip-editor/editor-store";
 import { DEFAULT_TRIP, editTrip } from "@/features/trip-form/trip-store";
 import { tripFromSearch } from "@/features/trip-form/url-trip";
@@ -13,13 +12,13 @@ import { useRecentTripsStore } from "@/features/trip-history/recent-trips-store"
 
 /**
  * Fills the editor draft with a Recent trip: its saved inputs, every other input at its
- * default, departing at the origin's next full hour. It never plans, and Cancel still
- * restores the Trip from before the editor opened.
+ * default, departing at its saved Departure time (so the same inputs plan the same
+ * request). It never plans, and Cancel still restores the Trip from before the editor opened.
  */
 function fillDraft(trip: RecentTrip): void {
   const inputs = tripFromSearch(trip.search);
   if (!inputs) return;
-  editTrip({ ...DEFAULT_TRIP, ...inputs, departureLocal: nextHourLocal(trip.timeZone) });
+  editTrip({ ...DEFAULT_TRIP, ...inputs });
   const editor = useEditorStore.getState();
   editor.clearSearch("origin");
   editor.clearSearch("destination");

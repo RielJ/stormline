@@ -99,6 +99,11 @@ export function ForecastPill({
             <p className="text-xs text-pretty text-muted-foreground">
               No forecast reached this Trip&apos;s Checkpoints, so every Checkpoint is Unknown.
             </p>
+          ) : summary.kind === "replay" ? (
+            <p className="text-xs text-pretty text-muted-foreground">
+              This Trip departs in the past, so its weather is model analysis (near-actual), not a
+              forecast.
+            </p>
           ) : summary.stale ? (
             <p className="text-xs text-pretty text-muted-foreground">
               This forecast is out of date.

@@ -12,7 +12,9 @@ import {
   planWoodridgeDenver,
   routeSwitcher,
   tripEditor,
+  WOODRIDGE_DENVER_PATH,
 } from "./support/app";
+import { forecastPill, updateForecastButton } from "./support/forecast-source";
 
 /** Counts the POST /api/plan requests the page sends from now on. */
 function countPlanRequests(page: Page): { readonly count: number } {
@@ -84,6 +86,32 @@ test("a planned Trip comes back from Recent trips after a reload", async ({ page
   expect(requests.count).toBe(1);
   await expect(routeSwitcher(page)).toHaveCount(3);
   expect(new URL(page.url()).searchParams.get("load")).toBe("42000");
+});
+
+test("a Recent trip keeps its past Departure time and plans as a Replay", async ({ page }) => {
+  await openApp(page);
+  // Planned a day before the recorded time (2026-12-03 07:30 Chicago), so its weather is past.
+  const pastPath = WOODRIDGE_DENVER_PATH.replace(/depart=[^&]+/, "depart=2026-12-02T08%3A00");
+  expect(pastPath).toContain("depart=2026-12-02T08%3A00");
+  const first = nextPlan(page);
+  await page.goto(pastPath);
+  expect((await first).forecast.replay).toBe(true);
+
+  await page.goto("/");
+  const recent = await recentTripsFromLanding(page);
+  const entry = recent.getByRole("button", { name: /^Woodridge, IL → Denver, CO/ });
+  // The list shows the saved Departure time, in the origin's zone.
+  await expect(entry.locator("[data-recent-trip-departure]")).toContainText("Wed, Dec 2, 8:00 AM");
+  await entry.click();
+  // Picking it keeps that time; it is not moved to the next hour.
+  await expect(tripEditor(page).getByLabel("Departure time")).toHaveValue("2026-12-02T08:00");
+
+  const replayed = nextPlan(page, (r) => r.departure_local === "2026-12-02T08:00");
+  await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
+  expect((await replayed).forecast.replay).toBe(true);
+  const pill = forecastPill(page);
+  await expect(pill).toContainText("Replay · past weather");
+  await expect(updateForecastButton(page)).toHaveCount(0);
 });
 
 test("a failed Trip is kept as Failed, newest first, and Remove drops only that entry", async ({

@@ -7,6 +7,7 @@ import { planFromTripEditor } from "@/features/trip-editor/open-trip-editor";
 import { useCancelTripEditor } from "@/features/trip-editor/use-cancel-trip-editor";
 import { ProposalCard } from "@/features/trip-editor/proposal-card";
 import { isPlannable, showsProposal } from "@/features/trip-editor/proposal";
+import { useDepartureInRange } from "@/features/trip-form/use-departure-check";
 import { useEditedTrip, useTripStore, type TripInputs } from "@/features/trip-form/trip-store";
 
 /** "Plan this Trip", or "Re-plan Trip" for a submitted Trip opened with Edit Trip. */
@@ -28,7 +29,8 @@ export function DescribeMode() {
   const announcement = useEditorStore((s) => s.announcement);
   const hasSubmission = useTripStore((s) => s.submitted !== null);
   const proposal = showsProposal({ draft, interpretation, prefill });
-  const plannable = isPlannable({ draft, interpretation });
+  const inRange = useDepartureInRange(draft);
+  const plannable = isPlannable({ draft, interpretation }) && inRange;
   const primary = describeActionOf(primaryActionOf({ prefill, hasSubmission }));
 
   return (

@@ -139,6 +139,7 @@ async def _build(req: PlanRequest, plan_id: str, now: datetime) -> PlanResponse:
             recommendation=ranking.recommendation,
             forecast=forecast_meta(
                 planned_at=now,
+                depart_utc=depart_utc,
                 used=used,
                 checkpoints=[cp for cps in checkpoints for cp in cps],
                 stale_after_s=settings.FORECAST_STALE_AFTER_S,

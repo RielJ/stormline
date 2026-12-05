@@ -63,6 +63,17 @@ export type ForecastSummary =
       stale: boolean;
     }
   | {
+      /**
+       * The departure had passed when the Trip plan was made: its weather is model analysis
+       * (near-actual), not a forecast, so there is nothing to update.
+       */
+      kind: "replay";
+      line: string;
+      parts: string[];
+      full: string;
+      stale: false;
+    }
+  | {
       /** No provider supplied a forecast (every Checkpoint Unknown): nothing to update. */
       kind: "unavailable";
       line: string;
@@ -72,6 +83,7 @@ export type ForecastSummary =
     };
 
 const UNAVAILABLE_LINE = "Weather unavailable";
+const REPLAY_LINE = "Replay · past weather";
 
 /**
  * The pill's text for `forecast` at `now`, e.g. parts "Forecast: NWS + Open-Meteo",
@@ -99,6 +111,10 @@ export function forecastSummary({
       full: parts.join(" · "),
       stale: false,
     };
+  }
+  if (forecast.replay) {
+    const parts = [REPLAY_LINE, providers, coverageLine(forecast.coverage), ...plannedPart];
+    return { kind: "replay", line: REPLAY_LINE, parts, full: parts.join(" · "), stale: false };
   }
   const source = `Forecast: ${providers}`;
   const stale = isStale(now, forecast.stale_at);

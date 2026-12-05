@@ -19,6 +19,7 @@ const FORECAST: ForecastMeta = {
   updated_at: "2026-12-03T15:12:00Z",
   stale_at: "2026-12-03T16:12:00Z",
   coverage: 0.96,
+  replay: false,
 };
 
 describe("providerLine", () => {
@@ -107,6 +108,19 @@ describe("forecastSummary", () => {
     assert.equal(summary.stale, true);
     assert.equal(summary.line, "Forecast: NWS + Open-Meteo · out of date");
     assert.deepEqual(summary.parts.slice(1, 3), ["updated 1 hr ago", "96% coverage"]);
+  });
+
+  test("shows Replay for past weather and is never stale, even past stale_at", () => {
+    const later = new Date("2026-12-04T16:30:00Z");
+    const summary = forecastSummary({
+      forecast: { ...FORECAST, replay: true },
+      now: later,
+      timeZone: "UTC",
+    });
+    assert.equal(summary.kind, "replay");
+    assert.equal(summary.line, "Replay · past weather");
+    assert.equal(summary.stale, false);
+    assert.ok(!summary.full.includes("updated"));
   });
 
   test("says weather is unavailable without providers, and is never stale", () => {

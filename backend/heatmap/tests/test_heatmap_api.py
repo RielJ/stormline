@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -95,6 +96,29 @@ def test_heatmap_has_49_hours_and_at_most_400_cells(client, frozen):
         for cp in route["checkpoints"]:
             lon, lat = cp["position"]
             assert grid.cell_index_of(lat, lon) is not None
+
+
+@pytest.mark.parametrize(
+    "departure_local",
+    [
+        "2026-12-01T08:00",  # fully past
+        "2026-12-03T05:00",  # starts 1 h ago, runs on past now
+        "2026-11-05T08:00",  # 28 days ago
+    ],
+)
+def test_heatmap_for_a_past_departure_covers_49_hours_from_it(client, frozen, departure_local):
+    plan, heatmap = plan_and_heatmap(client, departure_local=departure_local)
+
+    HeatmapResponse.model_validate(heatmap)
+    assert plan["forecast"]["replay"] is True
+    depart = int(
+        datetime.fromisoformat(departure_local)
+        .replace(tzinfo=ZoneInfo("America/Chicago"))
+        .timestamp()
+    )
+    assert heatmap["hours"] == [depart + h * HOUR for h in range(49)]
+    assert 0 < len(heatmap["cells"]) <= 400
+    assert all(len(row) == len(heatmap["cells"]) for row in heatmap["risk"])
 
 
 def test_grid_matches_the_recorded_routes(client, frozen):

@@ -1,7 +1,11 @@
 import { toLocalInput } from "@/shared/lib/local-time";
 
-/** Departure time: from now through 7 days ahead (spec: Inputs). The server checks it too. */
+/**
+ * Departure time: from 30 days back (a replay of past weather) through 7 days ahead (spec:
+ * Inputs). The server checks it too.
+ */
 export const MAX_DAYS_AHEAD = 7;
+export const MAX_DAYS_BACK = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type DepartureWindow = {
@@ -24,7 +28,7 @@ export function departureWindow({
   timeZone: string;
 }): DepartureWindow {
   return {
-    earliest: toLocalInput(now, timeZone),
+    earliest: toLocalInput(new Date(now.getTime() - MAX_DAYS_BACK * DAY_MS), timeZone),
     latest: toLocalInput(new Date(now.getTime() + MAX_DAYS_AHEAD * DAY_MS), timeZone),
   };
 }
@@ -51,7 +55,7 @@ export function checkDeparture(value: string, range: DepartureWindow): Departure
   if (value < range.earliest) {
     return {
       kind: "past",
-      message: `This time has passed. Pick a time from now through ${formatWallClock(range.latest)}.`,
+      message: `Departure time is more than ${MAX_DAYS_BACK} days ago. Pick a time no earlier than ${formatWallClock(range.earliest)}.`,
     };
   }
   if (value > range.latest) {

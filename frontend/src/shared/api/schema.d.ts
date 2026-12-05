@@ -238,6 +238,11 @@ export interface components {
              * @description Share of Checkpoints, across every Route, whose Risk level is known
              */
             coverage: number;
+            /**
+             * Replay
+             * @description True when the Departure time had passed when this plan was made; past hours show model analysis, not a forecast
+             */
+            replay: boolean;
         };
         /**
          * LevelMiles

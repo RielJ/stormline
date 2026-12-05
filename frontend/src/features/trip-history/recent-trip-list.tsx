@@ -2,6 +2,7 @@ import { ChevronRight, History, X } from "lucide-react";
 import { useId } from "react";
 
 import { useUnits } from "@/shared/units/units-store";
+import { formatDeparture } from "@/features/trip-form/trip-card-rows";
 import { tripFromSearch } from "@/features/trip-form/url-trip";
 import { savedAgo, type RecentTrip, type RecentTripStatus } from "@/features/trip-history/history";
 import { replayRecentTrip, useRecentTripsStore } from "@/features/trip-history/recent-trips-store";
@@ -24,8 +25,8 @@ function focusNeighbour(row: Element | null): void {
 }
 
 /**
- * Recent trips as a list of buttons, newest first, each with its status when it did not
- * plan and a Remove button. Choosing one fills the committed Trip (`replayRecentTrip`); with
+ * Recent trips as a list of buttons, newest first, each with its Departure time, its status when
+ * it did not plan and a Remove button. Choosing one fills the committed Trip (`replayRecentTrip`); with
  * `onChoose` only `onChoose` runs, e.g. to fill the editor draft. Neither plans. Renders
  * nothing while the history is empty, so callers need no check of their own.
  */
@@ -54,7 +55,8 @@ export function RecentTripList({ onChoose }: { onChoose?: (trip: RecentTrip) => 
       </div>
       <ul className="flex flex-col overflow-hidden rounded-lg border">
         {trips.map((trip) => {
-          const loadLb = tripFromSearch(trip.search)?.loadLb;
+          const inputs = tripFromSearch(trip.search);
+          const loadLb = inputs?.loadLb;
           const status = STATUS_LABEL[trip.status];
           return (
             <li key={trip.search} className="flex items-stretch not-first:border-t">
@@ -66,6 +68,11 @@ export function RecentTripList({ onChoose }: { onChoose?: (trip: RecentTrip) => 
                 <span className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate text-sm leading-tight font-medium">{trip.label}</span>
                   <span className="text-xs leading-tight text-muted-foreground tabular-nums">
+                    {inputs?.departureLocal ? (
+                      <span data-recent-trip-departure>
+                        {formatDeparture(inputs.departureLocal, trip.timeZone)} ·{" "}
+                      </span>
+                    ) : null}
                     {loadLb == null ? "" : `${units.weight(loadLb)} · `}
                     {status === null ? null : (
                       <span

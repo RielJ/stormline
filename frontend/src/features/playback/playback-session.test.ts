@@ -33,6 +33,7 @@ const plan: PlanResponse = {
     updated_at: "2026-12-03T12:00:00Z",
     stale_at: "2026-12-03T13:00:00Z",
     coverage: 1,
+    replay: false,
   },
 };
 const DRIVE_END = 12.5;

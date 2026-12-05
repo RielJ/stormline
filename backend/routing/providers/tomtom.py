@@ -7,7 +7,13 @@ One GET per call:
 - `vehicleWeight` is the Gross vehicle weight in kg (the caller computes it; see
   `trip_plan.gvw`), so TomTom applies weight restrictions.
 - `departAt` is the Departure time in UTC. `traffic=false` ignores live incidents but keeps
-  TomTom's historic (typical) speeds for that day and hour.
+  TomTom's historic (typical) speeds for that weekday and time of day. A Departure time
+  that has passed (a Replay) is never sent: `routing.depart_shift` moves it forward by whole
+  weeks to the same weekday and local time. A parsed Route holds only distances and drive
+  times from the origin, so nothing in it needs shifting back.
+- Cache key: locations, the request parameters without `departAt`, and the origin-local
+  weekday and time of day of the requested departure. Typical speeds depend on nothing
+  more, so a replan at the same weekday and time hits the cache whatever the date.
 - `instructionsType=coded` returns `guidance.instructions[]` with cumulative
   `routeOffsetInMeters` and `travelTimeInSeconds`; `routing.tomtom_parse` turns them into
   each Route's distance-to-time profile.
@@ -20,23 +26,26 @@ key out.
 
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from core.cache import cache_key, cached
 from core.http import ProviderHttp, log_provider_call
+from routing.depart_shift import future_departure
 from routing.providers.base import RoutingError
 from routing.schemas import LatLon, Route, Waypoint
 from routing.tomtom_parse import TomTomParseError, parse_tomtom_routes
+from trip_plan.timezone import timezone_at
 
 BASE_URL = "https://api.tomtom.com/routing/1/calculateRoute"
 HTTP_PROVIDER = "tomtom_routing"
-# Typical-traffic routes for a fixed departure barely change; 6 hours keeps repeat plans
-# (and the plan_id rebuild) off the daily quota.
-CACHE_TTL_S = 6 * 3600
+# Typical-traffic routes depend on the weekday and time of day only (the key has no date),
+# so a week keeps repeat plans (and the plan_id rebuild) off the daily quota.
+CACHE_TTL_S = 7 * 86400
 # Long hauls with 2 alternatives take TomTom a few seconds.
 TIMEOUT_S = 20.0
 
@@ -57,7 +66,8 @@ def format_locations(points: list[LatLon]) -> str:
 
 
 def request_params(depart_utc: datetime, gvw_kg: float, max_alternatives: int) -> dict[str, str]:
-    """Query parameters for one Calculate Route call, without the API key."""
+    """Query parameters for one Calculate Route call, without the API key. The caller
+    passes a departure that is not in the past."""
     return {
         "travelMode": "truck",
         "vehicleCommercial": "true",
@@ -81,7 +91,9 @@ class TomTomRoutingProvider:
         *,
         base_url: str = BASE_URL,
         cache_ttl_s: int = CACHE_TTL_S,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
+        self.clock = clock
         self.api_key = api_key
         self.transport = transport
         self.base_url = base_url.rstrip("/")
@@ -102,11 +114,15 @@ class TomTomRoutingProvider:
                 "Live routing is not configured on the server (TOMTOM_API_KEY is not set)."
             )
         locations = format_locations([origin, *(via or []), destination])
-        params = request_params(depart_utc, gvw_kg, max_alternatives)
+        tz_name = timezone_at(origin.lat, origin.lon)
+        sent_utc = future_departure(depart_utc, self.clock(), tz_name)
+        params = request_params(sent_utc, gvw_kg, max_alternatives)
+        key_params = {k: v for k, v in params.items() if k != "departAt"}
+        local = depart_utc.astimezone(ZoneInfo(tz_name))
 
         started = time.perf_counter()
         body, hit = await cached(
-            cache_key(HTTP_PROVIDER, locations, params),
+            cache_key(HTTP_PROVIDER, locations, key_params, local.weekday(), f"{local:%H:%M}"),
             self.cache_ttl_s,
             lambda: self._fetch(locations, params),
         )

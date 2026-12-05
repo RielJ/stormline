@@ -4,8 +4,8 @@
   check uses the IANA time zone at the coordinates (`trip_plan.timezone.timezone_at`):
   every US and Canadian zone is listed below. Open water resolves to "UTC" and fails.
 - Load weight is 0-45,000 lb.
-- The Departure time is read in the origin's zone and must fall between now and 7 days
-  ahead. A few minutes of grace before "now" cover the time between picking and planning.
+- The Departure time is read in the origin's zone and must fall between 30 days ago and
+  7 days ahead. A past time is a Replay: the plan uses the weather that was observed.
 
 Each failure raises `ApiError(400, "invalid_trip", message, field)` with a message that is
 safe to show the user.
@@ -21,7 +21,7 @@ from trip_plan.timezone import local_to_utc, timezone_at
 
 MAX_LOAD_LB = 45_000
 MAX_DAYS_AHEAD = 7
-PAST_GRACE = timedelta(minutes=5)
+MAX_DAYS_BEHIND = 30
 
 # IANA zones of the US (50 states and DC) and Canada, from tzdb's zone.tab, plus zones
 # older boundary data may still return.
@@ -92,12 +92,13 @@ def validate_trip(req: PlanRequest, now: datetime) -> None:
     tz_name = timezone_at(req.origin.lat, req.origin.lon)
     depart_utc = local_to_utc(req.departure_local, tz_name)
     latest = now + timedelta(days=MAX_DAYS_AHEAD)
-    if depart_utc < now - PAST_GRACE:
+    earliest = now - timedelta(days=MAX_DAYS_BEHIND)
+    if depart_utc < earliest:
         raise ApiError(
             400,
             "invalid_trip",
-            "Departure time is in the past. Pick a time between now and "
-            f"{_format_local(latest, tz_name)} (the origin's local time).",
+            "Departure time is more than 30 days ago. Pick a time no earlier than "
+            f"{_format_local(earliest, tz_name)} (the origin's local time).",
             "departure_local",
         )
     if depart_utc > latest:

@@ -16,6 +16,7 @@ import { Hos } from "@/features/trip-form/fields/hos";
 import { Interval } from "@/features/trip-form/fields/interval";
 import { resetTrip } from "@/features/trip-form/reset-trip";
 import { TripForm } from "@/features/trip-form/trip-form";
+import { useDepartureInRange } from "@/features/trip-form/use-departure-check";
 import { planRequestOf, useEditedTrip, useTripStore } from "@/features/trip-form/trip-store";
 
 type Missing = "places" | "departure" | "load";
@@ -83,7 +84,12 @@ function useNextFieldHighlight(form: RefObject<HTMLFormElement | null>): void {
  */
 export function MapModeForm() {
   const cancel = useCancelTripEditor();
-  const ready = useEditedTrip((t) => planRequestOf(t) !== null);
+  const complete = useEditedTrip((t) => planRequestOf(t) !== null);
+  // An out-of-window Departure time (e.g. an old Recent trip) shows its error and blocks Plan.
+  const origin = useEditedTrip((t) => t.origin);
+  const departureLocal = useEditedTrip((t) => t.departureLocal);
+  const inRange = useDepartureInRange({ origin, departureLocal });
+  const ready = complete && inRange;
   const status = useEditedTrip(missingOf);
   const prefill = useEditorStore((s) => s.prefill);
   const hasSubmission = useTripStore((s) => s.submitted !== null);

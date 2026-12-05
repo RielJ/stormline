@@ -3,7 +3,6 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import type { PlanResponse } from "@/shared/api/types";
-import { nextHourLocal } from "@/shared/lib/local-time";
 import { DEFAULT_TRIP, useTripStore, type Submission } from "@/features/trip-form/trip-store";
 import { tripFromSearch, tripToSearch } from "@/features/trip-form/url-trip";
 import {
@@ -136,15 +135,12 @@ export function useRecordRecentTrip(
 
 /**
  * Fills the committed Trip with a recent Trip: its saved inputs, every other input at its
- * default, departing at the origin's next full hour (the saved departure is likely in the
- * past). It never plans: Plan Trip does.
+ * default, departing at its saved Departure time, even a past one: replaying the same
+ * inputs sends the same request. A time older than the allowed window shows the Departure
+ * field's error and blocks Plan Trip; it is never moved. It never plans: Plan Trip does.
  */
 export function replayRecentTrip(trip: RecentTrip): void {
   const inputs = tripFromSearch(trip.search);
   if (!inputs) return;
-  useTripStore.getState().setTrip({
-    ...DEFAULT_TRIP,
-    ...inputs,
-    departureLocal: nextHourLocal(trip.timeZone),
-  });
+  useTripStore.getState().setTrip({ ...DEFAULT_TRIP, ...inputs });
 }
