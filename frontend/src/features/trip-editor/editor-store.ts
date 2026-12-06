@@ -128,7 +128,7 @@ type EditorState = {
   announcement: string;
   /**
    * Counts interpretations in this session. Prompt-derived values flash while it is ahead
-   * of `flashedSeq` (spec: Editor motion), then settle into their static marker.
+   * of `flashedSeq` (spec: Editor motion), then the flash fades out.
    */
   interpretSeq: number;
   flashedSeq: number;

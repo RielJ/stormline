@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { ArrowDownUp, ArrowLeftRight, CircleAlert, RotateCw, TextQuote } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, CircleAlert, RotateCw } from "lucide-react";
 import { motion } from "motion/react";
 
 import { Button } from "@/shared/ui/button";
@@ -43,9 +43,8 @@ function useMarks(): Marks {
 }
 
 /**
- * The highlight a prompt-derived value flashes when a new interpretation gives it; it
- * fades into the static marker. Each interpretation flashes once; none under reduced
- * motion.
+ * The highlight a prompt-derived value flashes when a new interpretation gives it, then
+ * fades out. Each interpretation flashes once; none under reduced motion.
  */
 function DerivedFlash() {
   const reduced = usePrefersReducedMotion();
@@ -65,22 +64,9 @@ function DerivedFlash() {
   );
 }
 
-/** The static marker on a value the text gave. */
-function FromYourText() {
-  return (
-    <span
-      data-from-text=""
-      className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
-    >
-      <TextQuote aria-hidden className="size-3" />
-      From your text
-    </span>
-  );
-}
-
 /**
- * One Trip field with its "From your text" marker over the label row and the note of what
- * still needs attention under it.
+ * One Trip field, flashing when the text gives its value (`data-from-text` while it still
+ * holds that value), with the note of what still needs attention under it.
  */
 function MarkedField({
   fields,
@@ -102,14 +88,10 @@ function MarkedField({
     <div
       data-trip-input={fields[0]}
       data-needs-attention={notes.length > 0 || undefined}
+      data-from-text={derived || undefined}
       className={cn("relative flex min-w-0 flex-col gap-2", className)}
     >
       {derived ? <DerivedFlash /> : null}
-      {derived ? (
-        <div className="pointer-events-none absolute top-0 right-0">
-          <FromYourText />
-        </div>
-      ) : null}
       {children}
       {notes.map(({ field, note }) => (
         <p key={field} data-field-issue={field} className="flex gap-1.5 text-xs text-destructive">
@@ -238,7 +220,7 @@ export function AiUnavailable() {
 /**
  * Every Trip field of the draft, laid out compactly under the command bar: Origin ⇄
  * Destination, Departure time and Load weight, then Trip details. Values the text gave
- * wear "From your text"; a place with several matches lists them to choose from; each
+ * flash once; a place with several matches lists them to choose from; each
  * missing or invalid value is named next to its field.
  */
 export function TripFields() {

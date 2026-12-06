@@ -119,7 +119,7 @@ function planThisTrip(page: Page) {
   return tripEditor(page).getByRole("button", { name: "Plan Trip", exact: true });
 }
 
-/** Every "From your text" marker in the editor. */
+/** Every Trip field that still holds a value from the text. */
 function textMarks(page: Page) {
   return proposal(page).locator("[data-from-text]");
 }
@@ -138,9 +138,9 @@ async function interpret(page: Page, text: string): Promise<void> {
   await answered;
 }
 
-/** The Trip field's "From your text" marker. */
+/** The Trip field, while it holds a value from the text. */
 function fromText(page: Page, field: string) {
-  return proposal(page).locator(`[data-trip-input="${field}"] [data-from-text]`);
+  return proposal(page).locator(`[data-trip-input="${field}"][data-from-text]`);
 }
 
 test("Flow 1 step 6: typing and pausing sends nothing; Enter sends exactly one interpretation", async ({
@@ -204,7 +204,7 @@ test("Flow 1 step 7 and 8: Plan Trip waits for one origin, then plans and shows 
   );
   await expect(planThisTrip(page)).toBeDisabled();
 
-  // The text's values wear their marker; the origin waits.
+  // The fields hold the text's values; the origin waits.
   await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
   await expect(fromText(page, "destination")).toBeVisible();
   await expect(fromText(page, "load_lb")).toBeVisible();
@@ -289,7 +289,7 @@ test("Flow 2 step 1: the command bar and the Trip fields edit one draft", async 
   await expect(fromText(page, "load_lb")).toBeVisible();
   await expect(planThisTrip(page)).toBeEnabled();
 
-  // A field edit changes the same draft: the value loses its marker, the prompt stays.
+  // A field edit changes the same draft: the value is no longer the text's, the prompt stays.
   const load = tripEditor(page).getByLabel("Load weight", { exact: true });
   await load.fill("30000");
   await load.press("Tab");

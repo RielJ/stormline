@@ -19,7 +19,7 @@ export type PlaceRole = "origin" | "destination";
 /**
  * What the editor keeps of the last interpretation: the response's place matches and
  * notes, and the draft as the merge left it. A value still equal to `merged` is the
- * prompt's; once the user changes it, its marker and its note go.
+ * prompt's; once the user changes it, its `data-from-text` mark and its note go.
  */
 export type Interpretation = {
   readonly source: InterpretResponse["source"];
@@ -224,7 +224,7 @@ export function chooseCandidate({
   };
 }
 
-/** The prompt-derived values the draft still holds; they wear a "From your text" marker. */
+/** The prompt-derived values the draft still holds; each field marks them with `data-from-text`. */
 export function promptDerived({
   draft,
   units,

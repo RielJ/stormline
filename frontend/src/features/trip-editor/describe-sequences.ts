@@ -6,8 +6,7 @@ import type { Sequence, SequenceStep } from "@/shared/motion/sequence";
 /**
  * The Trip editor's Interpret motion (spec: Editor motion), as data for the sequence
  * controller in `shared/motion/sequence.ts`. The form is always on the page, so the only
- * motion is the highlight each prompt-derived value flashes before it settles into its
- * static "From your text" marker. None under reduced motion. Nothing here ever blocks
+ * motion is the highlight each prompt-derived value flashes once. None under reduced motion. Nothing here ever blocks
  * typing.
  */
 export const INTERPRET = [
