@@ -27,8 +27,9 @@ type MapShellProps = {
   mapOverlays?: ReactNode;
   /**
    * `full` while a Trip plan is shown (its TomTom Routes and Open-Meteo forecasts are on the
-   * map): every source, bottom-left. `map` otherwise (the landing's micro-trips and pockets
-   * are synthetic): only the style's tile credit, beside the zoom buttons.
+   * map): every source, folded into an (i) beside the zoom buttons that opens on hover or
+   * focus. `map` otherwise (the landing's micro-trips and pockets are synthetic): only the
+   * style's tile credit, in full beside the zoom buttons.
    */
   credits?: MapCredits;
 };
@@ -85,8 +86,8 @@ export function MapShell({
           {credits === "full" ? (
             <AttributionControl
               key="full"
-              position="bottom-left"
-              compact={false}
+              position="bottom-right"
+              compact
               customAttribution={CREDITS}
             />
           ) : (

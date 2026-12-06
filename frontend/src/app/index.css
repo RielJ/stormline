@@ -272,6 +272,22 @@ main[data-surfaces="entered"][data-reveal-phase="revealing"]
     font-size: 10px;
   }
 }
+/* With a Trip plan, every credit folds into MapLibre's (i) button and opens on hover or
+ * keyboard focus (a tap focuses it on a phone). MapLibre opens it on click and starts it
+ * open until the first drag (maplibregl-compact-show); hover and focus decide here instead. */
+.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within) {
+  padding: 2px 24px 2px 0;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within)
+  .maplibregl-ctrl-attrib-inner {
+  display: none;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within) {
+  padding: 2px 28px 2px 8px;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within) .maplibregl-ctrl-attrib-inner {
+  display: block;
+}
 [data-cinema] .maplibregl-ctrl-bottom-left,
 [data-cinema] .maplibregl-ctrl-bottom-right {
   opacity: 0.6;

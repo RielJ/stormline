@@ -431,8 +431,10 @@ function PlannedControls({
         <Region
           target="planned-pill"
           hiddenBy={hiddenBy}
-          // Above the dock and the map credits along its top edge; it slides with the dock.
-          className="pointer-events-none absolute bottom-[calc(var(--dock-reach)+36px)] left-4 z-10 *:pointer-events-auto"
+          // Just above the dock, level with the zoom buttons and the credits' (i) on the
+          // right (their corner sits 4px above the dock, plus MapLibre's 10px margin); it
+          // slides with the dock.
+          className="pointer-events-none absolute bottom-[calc(var(--dock-reach)+14px)] left-4 z-10 *:pointer-events-auto"
           style={{ transition: "bottom var(--dock-collapse-timing, 0s)" }}
         >
           <RevealSurface order={ENTER_ORDER["planned-pill"]} edge="bottom" layout="inline">
