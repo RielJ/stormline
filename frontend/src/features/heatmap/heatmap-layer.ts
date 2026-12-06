@@ -1,5 +1,4 @@
 import type { Layer } from "@deck.gl/core";
-import { BitmapLayer } from "@deck.gl/layers";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { HeatmapResponse } from "@/shared/api/types";
@@ -8,11 +7,10 @@ import { createSequenceController } from "@/shared/motion/sequence";
 import { HEATMAP_FADE } from "@/features/reveal/reveal-sequences";
 import { riskZonesOf } from "@/features/heatmap/heatmap-image";
 import { crossFade, type RiskZones } from "@/features/heatmap/risk-zones";
+import { RiskZonesLayer } from "@/features/heatmap/risk-zones-layer";
 import { useRiskZonesToggle } from "@/features/heatmap/risk-zones-toggle";
 
 const NO_LAYERS: Layer[] = [];
-/** Linear filtering keeps the zones' soft edges and contours smooth when zoomed in. */
-const SMOOTH = { minFilter: "linear", magFilter: "linear" } as const;
 /** Idle time to leave unused when painting more hours, in ms. */
 const IDLE_MARGIN_MS = 4;
 /** Without requestIdleCallback (Safari), paint for this long per task, in ms. */
@@ -114,11 +112,10 @@ function useFadeIn(ready: boolean): number {
 }
 
 /**
- * The smooth risk zones: one BitmapLayer per Slider hour, painted when the Heatmap arrives
- * and uploaded once. `hour` is the fractional Slider hour from the playback store: the hour
- * it falls in fades out as the next fades in on top (`crossFade`), so the zones blend
- * between hours. Moving the slider only changes `visible` and `opacity`; nothing is
- * repainted or fetched (story 63, ADR-0009).
+ * The smooth risk zones: every Slider hour is painted when the Heatmap arrives, and one
+ * `RiskZonesLayer` blends the hour the Slider is in into the next by the fractional `hour`
+ * from the playback store (`crossFade`). Moving the slider only changes `hour`; nothing is
+ * repainted or fetched, and each hour's texture is uploaded once (story 63, ADR-0009).
  *
  * The zones fade in once they are painted and `fadeIn` allows it: the reveal holds them back
  * until the result surfaces have entered, so the two never compete for attention. The dock's
@@ -147,32 +144,23 @@ export function useHeatmapLayers(
     );
   }, [zones, hours]);
 
-  // One layer per painted hour, kept while the Heatmap stays the same.
+  // The painted hours, kept while the Heatmap stays the same.
   const images = painted && painted.zones === zones ? painted.images : null;
-  const { base, baseOpacity, over, overOpacity } = crossFade(hour, Math.max(0, hours - 1));
   const fade = useFadeIn(fadeIn && images !== null);
   // The dock's Risk zones toggle: hidden zones keep their painted hours.
   const shown = useRiskZonesToggle((s) => s.shown);
   return useMemo(() => {
     if (!zones || !images || fade <= 0 || !shown) return NO_LAYERS;
-    // In hour order, so the next hour (base + 1) draws on top of the shown one.
-    const layers: Layer[] = [];
-    images.forEach((image, h) => {
-      if (!image) return;
-      const showOver = h === over && h !== base && overOpacity > 0;
-      layers.push(
-        new BitmapLayer({
-          id: `heatmap-hour-${h}`,
-          image,
-          // The image rows are spaced in Web Mercator, so the default image coordinates
-          // (linear between the projected corners) line it up with the map.
-          bounds: zones.bounds,
-          textureParameters: SMOOTH,
-          visible: h === base || showOver,
-          opacity: (showOver ? overOpacity : baseOpacity) * fade,
-        }),
-      );
-    });
-    return layers;
-  }, [zones, images, base, baseOpacity, over, overOpacity, fade, shown]);
+    return [
+      new RiskZonesLayer({
+        id: "heatmap-risk-zones",
+        images,
+        hour,
+        // The image rows are spaced in Web Mercator, so the default image coordinates
+        // (linear between the projected corners) line it up with the map.
+        bounds: zones.bounds,
+        opacity: fade,
+      }),
+    ];
+  }, [zones, images, hour, fade, shown]);
 }

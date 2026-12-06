@@ -151,46 +151,25 @@ describe("buildRiskZones colours", () => {
   });
 });
 
-/** The alpha of one zone pixel of alpha `a` in both hours, drawn as `crossFade` says. */
-function composite(hour: number, a: number): number {
-  const { base, over, baseOpacity, overOpacity } = crossFade(hour);
-  const top = over === base ? 0 : a * overOpacity;
-  return top + a * baseOpacity * (1 - top);
-}
-
 describe("crossFade", () => {
   test("at a whole hour shows that hour alone", () => {
-    assert.deepEqual(crossFade(0), { base: 0, over: 1, baseOpacity: 1, overOpacity: 0 });
+    assert.deepEqual(crossFade(0), { base: 0, over: 1, t: 0 });
   });
 
-  test("half way shows both hours at half opacity", () => {
-    assert.deepEqual(crossFade(0.5), { base: 0, over: 1, baseOpacity: 0.5, overOpacity: 0.5 });
-  });
-
-  test("a zone in both hours keeps its strength through playback, with no jump at the hour", () => {
-    // Stacking the next hour on the full current one made a zone up to 1.9 times as strong
-    // just before the hour, then dropped back: a flicker every playback hour.
-    for (const a of [0.13, 0.3, 0.6]) {
-      for (const hour of [3.25, 3.5, 3.75, 3.999]) {
-        const alpha = composite(hour, a);
-        assert.ok(alpha <= a + 1e-9, `${hour} @ ${a}: ${alpha} over ${a}`);
-        assert.ok(alpha >= a - (a * a) / 4 - 1e-9, `${hour} @ ${a}: ${alpha} dims too far`);
-      }
-      assert.ok(Math.abs(composite(3.999, a) - composite(4, a)) < 0.01, `jump at the hour @ ${a}`);
-    }
+  test("half way blends the two hours evenly", () => {
+    assert.deepEqual(crossFade(0.5), { base: 0, over: 1, t: 0.5 });
   });
 
   test("near the end fades towards hour 48", () => {
-    const { base, over, overOpacity } = crossFade(47.9);
+    const { base, over, t } = crossFade(47.9);
     assert.equal(base, 47);
     assert.equal(over, 48);
-    assert.ok(Math.abs(overOpacity - 0.9) < 1e-9, `opacity ${overOpacity}`);
+    assert.ok(Math.abs(t - 0.9) < 1e-9, `t ${t}`);
   });
 
   test("at hour 48 shows hour 48 alone, and clamps past it", () => {
-    const alone = { baseOpacity: 1, overOpacity: 0 };
-    assert.deepEqual(crossFade(48), { base: 48, over: 48, ...alone });
-    assert.deepEqual(crossFade(60), { base: 48, over: 48, ...alone });
-    assert.deepEqual(crossFade(-2), { base: 0, over: 1, ...alone });
+    assert.deepEqual(crossFade(48), { base: 48, over: 48, t: 0 });
+    assert.deepEqual(crossFade(60), { base: 48, over: 48, t: 0 });
+    assert.deepEqual(crossFade(-2), { base: 0, over: 1, t: 0 });
   });
 });

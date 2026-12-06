@@ -223,24 +223,21 @@ export function buildRiskZones(heatmap: ZoneHeatmap, colours: ZoneColours): Risk
 }
 
 export type CrossFade = {
-  /** The hour the Slider is in, drawn at `baseOpacity`. */
+  /** The hour the Slider is in. */
   base: number;
-  baseOpacity: number;
-  /** The next hour, drawn on top of `base` at `overOpacity`. */
+  /** The next hour. */
   over: number;
-  overOpacity: number;
+  /** How far `base` has blended into `over`, 0 to 1. */
+  t: number;
 };
 
 /**
- * Which two hourly images to draw at a fractional Slider hour: the hour it falls in fades
- * out as the next one fades in, by the fraction gone. Where both hours have a zone it dims
- * a little half way (at most a quarter of its alpha squared), but it never jumps at the
- * hour. Drawing the next hour over the full current one made a zone up to twice as strong
- * just before the hour, then dropped it back: a flicker every playback hour.
+ * Which two hourly images to blend at a fractional Slider hour, and how far: `over` is
+ * mixed into `base` by `t` (`RiskZonesLayer` does the mix in its shader, so the
+ * blend has no dip half way and no jump at the hour).
  */
 export function crossFade(hour: number, lastHour = LAST_HOUR): CrossFade {
   const h = Number.isFinite(hour) ? clamp(hour, 0, lastHour) : 0;
   const base = Math.floor(h);
-  const overOpacity = h - base;
-  return { base, baseOpacity: 1 - overOpacity, over: Math.min(lastHour, base + 1), overOpacity };
+  return { base, over: Math.min(lastHour, base + 1), t: h - base };
 }
