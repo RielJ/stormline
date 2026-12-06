@@ -28,9 +28,9 @@ const CAMERA_MS = 1100;
  * - `camera`: the camera eases to the other framing through `useMapCamera()`.
  * - `veil`: the map veil fades in or out (`useVeil()`).
  * - `controls`: the planner's controls and the Stormline mark enter or leave.
- * - `editor`: the Trip editor opens in Describe (it scales in from 0.97 by its own class;
+ * - `editor`: the Trip editor opens empty (it scales in from 0.97 by its own class;
  *   on a phone its sheet rises on `--ease-drawer`).
- * - `focus`: the Describe command bar takes focus.
+ * - `focus`: the command bar takes focus.
  * - `hero-enter`: the landing shows again and the hero replays its first-load entrance.
  */
 export type CanvasTarget =

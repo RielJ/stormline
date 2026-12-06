@@ -130,7 +130,14 @@ const COPY = {
  * The secondary **Demo Trips** action and its chooser: an anchored popover on desktop, a
  * bottom sheet on a phone. Opening it makes no request.
  */
-export function DemoTripsButton({ className }: { className?: string }) {
+export function DemoTripsButton({
+  className,
+  variant = "outline",
+}: {
+  className?: string;
+  /** "link": a quiet text action, as in the hero's secondary row. */
+  variant?: "outline" | "link";
+}) {
   const phone = useIsPhone();
   const reduced = usePrefersReducedMotion();
   const open = useLandingStore((s) => s.chooserOpen);
@@ -142,7 +149,7 @@ export function DemoTripsButton({ className }: { className?: string }) {
     <Button
       ref={triggerRef}
       size="lg"
-      variant="outline"
+      variant={variant}
       aria-haspopup="dialog"
       aria-expanded={open}
       className={cn("h-11 px-4 text-base", className)}

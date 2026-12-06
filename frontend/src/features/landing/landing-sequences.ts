@@ -67,6 +67,27 @@ export const AMBIENT_ENTER = [
 ] as const satisfies Sequence;
 
 /**
+ * The hero's glass card: it fades in with the first part (the mark) and fades out with the
+ * last part to leave (the mark again), so the parts never show without it. Opacity only:
+ * a blur on the card would blur its backdrop too.
+ */
+export function heroCardEnter(reduced: boolean): TargetAndTransition {
+  return { opacity: 1, transition: motionTransition(stepOf(HERO_ENTER, "mark"), reduced) };
+}
+
+export function heroCardExitOf({
+  exit,
+  reduced,
+}: {
+  exit: HeroExit;
+  reduced: boolean;
+}): TargetAndTransition {
+  if (exit === "cut") return { opacity: 0, transition: { duration: 0 } };
+  const sequence = exit === "demo" ? RUN_DEMO_EXIT : HERO_EXIT;
+  return { opacity: 0, transition: motionTransition(stepOf(sequence, "mark"), reduced) };
+}
+
+/**
  * The phone chooser sheet rises on the drawer curve. Its timing is set here, not in
  * `shared/ui/dialog.tsx`; it leaves faster than it comes. The rows do not stagger.
  */

@@ -100,8 +100,9 @@ function useAmbientEntrance(): void {
 }
 
 /**
- * The sparse landing at `/` (spec: Landing): a hero at the lower left over the real map,
- * with Plan a Trip and the Demo Trips chooser. It shows when the URL holds no Trip values
+ * The sparse landing at `/` (spec: Landing): a glass hero card at the lower left over the
+ * real map, with a Describe input (Plan), "Fill in the form instead" and the Demo Trips
+ * chooser. It shows when the URL holds no Trip values
  * until the user enters the planner; the planner's controls stay hidden meanwhile
  * (`usePlannerControls` in the page). It makes no request. It also plays the canvas
  * sequences between the landing and the planner on the one map (`canvas-transition.ts`).

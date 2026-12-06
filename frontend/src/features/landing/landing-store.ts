@@ -5,11 +5,17 @@ import { readTripLink } from "@/features/trip-form/url-trip";
 import type { HeroExit } from "@/features/landing/landing-sequences";
 
 /**
+ * How Plan a Trip opens the editor: with the hero's description in the command bar (it is
+ * interpreted at once unless empty), or on the form ("Fill in the form instead").
+ */
+export type PlannerStart = { kind: "describe"; text: string } | { kind: "form" };
+
+/**
  * One run of a canvas sequence (`canvas-transition.ts`): Plan a Trip, or the return to the
  * landing, which opens the Demo Trips chooser when `chooser` is set (Choose another demo).
  */
 export type CanvasTransition =
-  | { kind: "to-planner"; id: number }
+  | { kind: "to-planner"; id: number; start: PlannerStart }
   | { kind: "to-landing"; id: number; chooser: boolean };
 
 type LandingState = {
@@ -107,7 +113,9 @@ let lastTransitionId = 0;
 
 /** Starts a canvas sequence; the landing plays it (`useCanvasTransitions`). */
 export function startCanvasTransition(
-  transition: { kind: "to-planner" } | { kind: "to-landing"; chooser: boolean },
+  transition:
+    | { kind: "to-planner"; start: PlannerStart }
+    | { kind: "to-landing"; chooser: boolean },
 ): void {
   lastTransitionId += 1;
   useLandingStore.setState({ transition: { ...transition, id: lastTransitionId } });

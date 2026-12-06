@@ -31,6 +31,7 @@ import {
   startCanvasTransition,
   useLandingStore,
   type CanvasTransition,
+  type PlannerStart,
 } from "@/features/landing/landing-store";
 
 /** Room around the planner's framing, so the coasts are not cut by the window edge. */
@@ -39,12 +40,13 @@ const PLANNER_PADDING_PX = 24;
 /**
  * Plan a Trip (spec: Landing to planner transition): the hero leaves, the camera settles on
  * the contiguous United States behind the editor, the planner's controls enter, and the
- * Trip editor opens in Describe with focus in the command bar. The same map stays.
+ * Trip editor opens empty. A `describe` start puts the hero's text in the command bar and
+ * interprets it; a `form` start focuses Origin. The same map stays.
  */
-export function planATrip(): void {
+export function planATrip(start: PlannerStart): void {
   // A return to the landing that is still finishing gives way; a second press is ignored.
   if (useLandingStore.getState().transition?.kind === "to-planner") return;
-  startCanvasTransition({ kind: "to-planner" });
+  startCanvasTransition({ kind: "to-planner", start });
 }
 
 /** Two Trips with every input the same. */
@@ -72,7 +74,7 @@ export function hasUnsavedEdits(): boolean {
 
 /**
  * Back to the landing (spec: Returning to the landing). It clears the committed Trip and
- * Trip plan as Reset does, without asking for Describe, which ends any demo session and
+ * Trip plan as Reset does, without asking for an empty editor, which ends any demo session and
  * removes the Trip values from the URL. Then Plan a Trip plays in reverse; with `chooser`
  * the landing comes back with the Demo Trips chooser open (Choose another demo).
  * Recent trips are kept. Confirm unsaved edits first (`hasUnsavedEdits`).
@@ -131,13 +133,20 @@ function startStep({
       if (toPlanner) showPlannerControls();
       else hidePlannerControls();
       return;
-    case "editor":
+    case "editor": {
       // The `/` shortcut may have opened it already.
-      if (!useEditorStore.getState().open) openTripEditor({ prefill: "empty" });
+      if (useEditorStore.getState().open || transition.kind !== "to-planner") return;
+      const { start } = transition;
+      openTripEditor({ prefill: "empty", focus: start.kind === "form" ? "origin" : "prompt" });
+      if (start.kind === "describe") useEditorStore.getState().requestInterpret(start.text);
       return;
+    }
     case "focus": {
       const editor = useEditorStore.getState();
-      if (editor.open && editor.mode === "describe") editor.focusPrompt();
+      // The `/` shortcut's Edit Trip keeps the Origin field.
+      if (!editor.open || editor.prefill !== "empty" || transition.kind !== "to-planner") return;
+      if (transition.start.kind === "form") editor.focus("origin");
+      else editor.focusPrompt();
       return;
     }
     case "hero-enter":
@@ -197,6 +206,10 @@ export function playCanvasTransition({
     e.preventDefault();
     e.stopPropagation();
     controller.skipToEnd();
+    // Only an empty command bar takes the key: a description is already being interpreted,
+    // and a form start has Origin focused.
+    if (transition.kind !== "to-planner" || transition.start.kind !== "describe") return;
+    if (transition.start.text.trim() !== "") return;
     const editor = useEditorStore.getState();
     editor.setPrompt(editor.prompt + e.key);
   };
