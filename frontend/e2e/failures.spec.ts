@@ -10,6 +10,7 @@ import {
   setLoadWeight,
   tripEditor,
   gotoWoodridgeDenver,
+  WOODRIDGE_DENVER_PATH,
 } from "./support/app";
 
 test("Seam 3: no route says so in plain words, hides the provider text and keeps the form editable", async ({
@@ -21,8 +22,7 @@ test("Seam 3: no route says so in plain words, hides the provider text and keeps
       json: { code: "no_route", message: "MAP_MATCHING_FAILURE: Origin 41.2,-87.9" },
     }),
   );
-  await openApp(page);
-  await gotoWoodridgeDenver(page);
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
 
   const error = page.getByTestId("plan-error");
   await expect(error).toContainText("No truck route between these places");
@@ -67,8 +67,7 @@ test("Seam 3: a routing service failure offers Retry, which plans the Trip", asy
         })
       : route.continue(),
   );
-  await openApp(page);
-  await gotoWoodridgeDenver(page);
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
 
   const error = page.getByTestId("plan-error");
   await expect(error).toContainText("The routing service did not answer");

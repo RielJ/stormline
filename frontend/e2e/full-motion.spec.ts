@@ -5,7 +5,7 @@ import type { PlanResponse } from "@/shared/api/types";
 
 import { ambientMap } from "./support/ambient";
 import {
-  gotoWoodridgeDenver,
+  WOODRIDGE_DENVER_PATH,
   openApp,
   placeField,
   routeSwitcher,
@@ -131,9 +131,8 @@ test("Flow 6 step 6: Back to Trip during the morph returns the editor with the d
 });
 
 test("Flow 6 step 7: a map click during the reveal jumps to the final state", async ({ page }) => {
-  await openApp(page);
   const planned = page.waitForResponse((r) => isPlan(r.url()) && r.ok());
-  await gotoWoodridgeDenver(page);
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
   const plan: PlanResponse = await (await planned).json();
 
   await expect(main(page)).toHaveAttribute("data-reveal-phase", "revealing");
@@ -204,9 +203,8 @@ test("Flow 6 step 7: a map click during the reveal jumps to the final state", as
 test("Flow 6 step 8: Drive Route, then Exit, brings back the side cards and the earlier view", async ({
   page,
 }) => {
-  await openApp(page);
   const planned = page.waitForResponse((r) => isPlan(r.url()) && r.ok());
-  await gotoWoodridgeDenver(page);
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
   const plan: PlanResponse = await (await planned).json();
   await expect(main(page)).toHaveAttribute("data-reveal-phase", "done");
   const route = recommendedRoute(plan);

@@ -21,9 +21,11 @@ const GPU_ARGS =
 
 export default defineConfig({
   testDir: "./e2e",
-  // Measured on the full suite with the GPU: 4 workers finish as fast as 5 (16 s) and use a
-  // quarter less CPU; 8 is slower. More workers only fight over the GPU and the cores.
-  workers: process.env.CI ? 2 : 4,
+  // Measured on the full chromium suite (125 tests, GPU, load ~11), wall / CPU:
+  // 4 workers 80 s / 391 s, 3 workers 87 s / 329 s, 2 workers 109 s / 288 s.
+  // 3 costs 9% more wall time for 16% less CPU; 2 is too slow. More than 4 only
+  // fights over the GPU and the cores.
+  workers: process.env.CI ? 2 : 3,
   // The slowest test takes ~7 s on the GPU. Software WebGL on CI needs far more.
   timeout: process.env.CI ? 90_000 : 30_000,
   forbidOnly: !!process.env.CI,

@@ -340,27 +340,3 @@ test("Edit Trip opens the submitted Trip; a new prompt changes only what it ment
   await expect(tripEditor(page)).toBeHidden();
   await expect(routeSwitcher(page)).toHaveCount(3);
 });
-
-test("Recent trips fills the Trip fields and never plans", async ({ page }) => {
-  await openWoodridgeDenver(page);
-  await page.getByRole("region", { name: "Trip" }).getByRole("button", { name: "Reset" }).click();
-  await expect(commandBar(page)).toBeVisible();
-
-  const plans: string[] = [];
-  page.on("request", (r) => {
-    if (r.url().endsWith("/api/plan")) plans.push(r.method());
-  });
-  await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
-    .click();
-  await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
-  await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
-  await expect(planThisTrip(page)).toBeEnabled();
-  expect(plans).toEqual([]);
-  // Cancel keeps the Reset state: still no Trip plan.
-  await cancelEditor(page);
-  await expect(routeSwitcher(page)).toHaveCount(0);
-  expect(plans).toEqual([]);
-});

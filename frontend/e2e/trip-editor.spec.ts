@@ -4,8 +4,6 @@ import { ambientMap } from "./support/ambient";
 import {
   cancelEditor,
   editTrip,
-  gotoWoodridgeDenver,
-  nextPlan,
   openApp,
   openWoodridgeDenver,
   placeField,
@@ -108,71 +106,6 @@ test("Flow 2 step 3: typing a place sends nothing; Enter sends one search", asyn
   expect(searches).toEqual(["woodr"]);
   // Choose on map stays first, above the results.
   await expect(page.getByRole("option").first()).toHaveText(/Choose on map/);
-});
-
-test("Flow 4 step 5: a failed Trip plan is kept in Recent trips as Failed", async ({ page }) => {
-  await page.route("**/api/plan", (route) =>
-    route.fulfill({
-      status: 502,
-      json: { code: "routing_failed", message: "TomTom routing failed (HTTP 500)." },
-    }),
-  );
-  await openApp(page);
-  const editor = tripEditor(page);
-  await editor.getByRole("button", { name: "Recent trips" }).click();
-  await expect(page.getByText("No recent trips yet")).toBeVisible();
-  await page.keyboard.press("Escape");
-  // The popover took that Escape; the editor stays.
-  await expect(editor).toBeVisible();
-  await gotoWoodridgeDenver(page);
-  await expect(page.getByTestId("plan-error")).toBeVisible();
-
-  const again = await editTrip(page);
-  await again.getByRole("button", { name: "Recent trips" }).click();
-  const entries = page.locator("[data-slot=popover-content]").getByRole("listitem");
-  await expect(entries).toHaveCount(1);
-  await expect(entries.first()).toContainText("Woodridge, IL → Denver, CO");
-  await expect(entries.first().locator("[data-recent-trip-status=failed]")).toHaveText(/Failed/);
-});
-
-test("Flow 4 step 6: a successful Trip plan adds one Recent trip, and choosing it plans nothing", async ({
-  page,
-}) => {
-  await openWoodridgeDenver(page);
-  await expect(routeSwitcher(page)).toHaveCount(3);
-
-  let editor = await editTrip(page);
-  await editor.getByRole("button", { name: "Recent trips" }).click();
-  const popover = page.locator("[data-slot=popover-content]");
-  const entries = popover.getByRole("listitem");
-  await expect(entries).toHaveCount(1);
-  await expect(entries.first()).toContainText("Woodridge, IL → Denver, CO");
-  await page.keyboard.press("Escape");
-  await expect(popover).toHaveCount(0);
-
-  // Planning the same Trip again updates that entry instead of adding one.
-  const replanned = nextPlan(page);
-  await editor.getByRole("button", { name: "Re-plan Trip", exact: true }).click();
-  await replanned;
-  await expect(routeSwitcher(page)).toHaveCount(3);
-
-  editor = await editTrip(page);
-  await editor.getByLabel("Load weight", { exact: true }).fill("");
-  await editor.getByRole("button", { name: "Recent trips" }).click();
-  await expect(entries).toHaveCount(1);
-
-  // Choosing it fills the draft and sends nothing; Cancel keeps the Trip plan.
-  const requests = recordPlanningRequests(page);
-  await entries
-    .first()
-    .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
-    .click();
-  await expect(popover).toHaveCount(0);
-  await expect(editor.getByLabel("Load weight", { exact: true })).toHaveValue("42,000");
-  await expect(editor).toBeVisible();
-  expect(requests).toEqual([]);
-  await cancelEditor(page);
-  await expect(routeSwitcher(page)).toHaveCount(3);
 });
 
 test("a Trip link with missing or invalid fields opens the editor and names them", async ({

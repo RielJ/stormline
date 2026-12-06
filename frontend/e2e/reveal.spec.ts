@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { RISK_STYLES } from "@/features/risk/risk-style";
-import type { PlanResponse } from "@/shared/api/types";
+import type { PlanResponse, RiskLevel } from "@/shared/api/types";
 
 import { expectAmbientPockets } from "./support/ambient";
 import { gotoWoodridgeDenver, openApp, routeSwitcher, tripEditor, formButton } from "./support/app";
@@ -192,8 +192,9 @@ async function expectRevealEndState(page: Page): Promise<void> {
 }
 
 /**
- * Turns on Show all Checkpoints and checks that each of the selected Route's Checkpoints that
- * stands clear on screen is drawn in its Risk colour. At least one is checked.
+ * Turns on Show all Checkpoints and checks, for each Risk level among the selected Route's
+ * Checkpoints that stand clear on screen, that one of them is drawn in that level's colour.
+ * At least two levels are checked, so a single colour for every dot fails.
  */
 async function expectSelectedCheckpointColours(page: Page, plan: PlanResponse): Promise<void> {
   const tabs = routeSwitcher(page);
@@ -204,17 +205,18 @@ async function expectSelectedCheckpointColours(page: Page, plan: PlanResponse): 
   if (!route) throw new Error("No Route is selected");
   await showAllCheckpoints(page);
   const project = await projectorFromPins(page, route);
-  const clear = (await clickableCheckpoints(page, { route, project })).slice(0, 6);
-  expect(clear.length).toBeGreaterThan(0);
-  for (const { index, point } of clear) {
+  const levels = new Set<RiskLevel>();
+  for (const { index, point } of await clickableCheckpoints(page, { route, project })) {
     const checkpoint = route.checkpoints[index];
-    if (!checkpoint) continue;
+    if (!checkpoint || levels.has(checkpoint.risk_level)) continue;
+    levels.add(checkpoint.risk_level);
     await expectColorAt(page, {
       point,
       color: RISK_STYLES[checkpoint.risk_level].color,
       what: `A ${checkpoint.risk_level} Checkpoint at mile ${checkpoint.distance_mi}`,
     });
   }
+  expect(levels.size, `Risk levels checked: ${[...levels].join(", ")}`).toBeGreaterThan(1);
 }
 
 test.describe("Trip plan reveal on a wide map", () => {

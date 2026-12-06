@@ -98,6 +98,10 @@ test("a planned Trip comes back from Recent trips after a reload", async ({ page
   // A first visit has no history.
   await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
+  await page.keyboard.press("Escape");
+  // The popover took that Escape; the editor stays.
+  await expect(page.locator("[data-slot=popover-content]")).toHaveCount(0);
+  await expect(tripEditor(page)).toBeVisible();
 
   await planWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
@@ -139,6 +143,8 @@ test("a Recent trip keeps its past Departure time and plans as a Replay", async 
   const first = nextPlan(page);
   await page.goto(pastPath);
   expect((await first).forecast.replay).toBe(true);
+  // The recording is written after the plan arrives; leaving first would lose it.
+  await expect.poll(async () => (await recordingCounts(page)).total).toBe(1);
 
   await page.goto("/");
   const recent = await recentTripsFromLanding(page);
@@ -246,6 +252,8 @@ test("after planning, the editor's Recent trips fills the draft with an earlier 
   page,
 }) => {
   await openWoodridgeDenver(page);
+  // The recording is written after the plan arrives; leaving first would lose it.
+  await recordedWithHeatmap(page);
   const minneapolis = nextPlan(page, (r) => r.destination.label === "Minneapolis, MN");
   await page.goto(minneapolisPath());
   await minneapolis;
