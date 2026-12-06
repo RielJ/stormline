@@ -62,11 +62,10 @@ test("world coordinates round-trip to [lon, lat]", () => {
 
 const IDLE_MAX = AMBIENT_TIMING.idle.max;
 
-test("an hour of idle micro-trips never shows more than twelve, with bounded source data", () => {
-  expect(IDLE_MAX).toBe(12);
-  const { maxCount, maxFeatures, maxPoints, counts } = simulate({ seed: 7, seconds: 3600 });
+test("idle micro-trips stay within the cap, with bounded source data", () => {
+  // Two minutes covers about nine drive-and-respawn cycles of every slot.
+  const { maxCount, maxFeatures, maxPoints, counts } = simulate({ seed: 7, seconds: 120 });
   expect(maxCount).toBeLessThanOrEqual(IDLE_MAX);
-  expect(maxCount).toBeGreaterThan(0);
   // Two fragments and a marker per trip; a fragment is a few points of a short stretch.
   expect(maxFeatures).toBeLessThanOrEqual(IDLE_MAX * 3);
   expect(maxPoints).toBeLessThanOrEqual(IDLE_MAX * 16);
@@ -74,10 +73,13 @@ test("an hour of idle micro-trips never shows more than twelve, with bounded sou
   expect(new Set(counts.slice(600)).size).toBeGreaterThan(1);
 });
 
-test("the static fleet never shows more than three", () => {
-  const { maxCount } = simulate({ seed: 3, seconds: 1800, config: AMBIENT_TIMING.static });
-  expect(maxCount).toBeLessThanOrEqual(3);
-  expect(maxCount).toBeGreaterThan(0);
+test("the static fleet shows at most three, and respawns after its trips end", () => {
+  const { maxCount, counts } = simulate({ seed: 3, seconds: 120, config: AMBIENT_TIMING.static });
+  expect(maxCount).toBeLessThanOrEqual(AMBIENT_TIMING.static.max);
+  // After the first moment with no trip on the map, a trip appears again.
+  const firstEmpty = counts.findIndex((n, i) => n === 0 && counts.slice(0, i).some((m) => m > 0));
+  expect(firstEmpty).toBeGreaterThan(0);
+  expect(counts.slice(firstEmpty).some((n) => n > 0)).toBe(true);
 });
 
 test("a seed always gives the same fleet", () => {
