@@ -16,6 +16,7 @@ export function PlanYourOwnTripButton() {
     <Button
       type="button"
       size="sm"
+      className="min-w-0"
       onClick={() => {
         endDemo({ queryClient });
         openTripEditor({ prefill: "empty" });
@@ -38,6 +39,7 @@ export function ChooseAnotherDemoButton() {
       type="button"
       variant="outline"
       size="sm"
+      className="min-w-0"
       onClick={() => returnToLanding({ queryClient, chooser: true })}
     >
       <LayoutList data-icon="inline-start" />
@@ -46,12 +48,12 @@ export function ChooseAnotherDemoButton() {
   );
 }
 
-/** A demo session's two exits, side by side; nothing outside a demo. */
+/** A demo session's two exits, side by side on one row; nothing outside a demo. */
 export function DemoActions() {
   const demo = useDemoActive();
   if (!demo) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="grid grid-cols-2 gap-2">
       <PlanYourOwnTripButton />
       <ChooseAnotherDemoButton />
     </div>
