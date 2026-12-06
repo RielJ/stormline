@@ -548,6 +548,8 @@ function PlanMap({
       fitTo={fitTo}
       pickingRadius={PICKING_RADIUS_PX}
       mapOverlays={overlays}
+      // TomTom and Open-Meteo are credited while their data is on the map: a shown Trip plan.
+      credits={plan ? "full" : "map"}
     >
       {children}
     </MapShell>

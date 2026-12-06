@@ -25,12 +25,20 @@ type MapShellProps = {
    * (`useMap()`, `<Marker>`) as well as `useMapCamera()`.
    */
   mapOverlays?: ReactNode;
+  /**
+   * `full` while a Trip plan is shown (its TomTom Routes and Open-Meteo forecasts are on the
+   * map): every source, bottom-left. `map` otherwise (the landing's micro-trips and pockets
+   * are synthetic): only the style's tile credit, beside the zoom buttons.
+   */
+  credits?: MapCredits;
 };
+
+type MapCredits = "full" | "map";
 
 const FIT_DURATION_MS = 1200;
 
 /**
- * Credits for the data the map style does not credit itself, always shown in full (story 77).
+ * Credits for the data the map style does not credit itself, shown in full with a Trip plan (story 77).
  * The style's tile source adds "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", so
  * listing those here would show them twice.
  */
@@ -45,6 +53,7 @@ export function MapShell({
   pickingRadius = 0,
   children,
   mapOverlays,
+  credits = "full",
 }: MapShellProps) {
   const mapRef = useRef<MapRef>(null);
   // The camera handle needs the map instance; it exists once the map has loaded.
@@ -71,8 +80,18 @@ export function MapShell({
           style={{ width: "100%", height: "100%" }}
           attributionControl={false}
         >
-          <AttributionControl position="bottom-left" compact={false} customAttribution={CREDITS} />
           <NavigationControl position="bottom-right" showCompass={false} />
+          {/* The control reads its options once, so each mode mounts its own. */}
+          {credits === "full" ? (
+            <AttributionControl
+              key="full"
+              position="bottom-left"
+              compact={false}
+              customAttribution={CREDITS}
+            />
+          ) : (
+            <AttributionControl key="map" position="bottom-right" compact={false} />
+          )}
           <DeckOverlay layers={layers} pickingRadius={pickingRadius} />
           {/* Over the canvas, under markers, popups and the cards (useVeil drives it). */}
           <MapVeil />

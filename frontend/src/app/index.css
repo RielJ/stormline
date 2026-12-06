@@ -256,6 +256,22 @@ main[data-surfaces="entered"][data-reveal-phase="revealing"]
 .maplibregl-ctrl-attrib {
   background: rgb(255 255 255 / 0.85) !important;
 }
+/* With no Trip plan shown, the tile credit alone sits in the zoom buttons' corner, in a row
+ * to their left and level with their bottom edge (MapLibre stacks a corner's controls). */
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  display: flex;
+  align-items: flex-end;
+}
+.maplibregl-ctrl-bottom-right > .maplibregl-ctrl-attrib {
+  order: -1;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-attrib {
+    font-size: 10px;
+  }
+}
 [data-cinema] .maplibregl-ctrl-bottom-left,
 [data-cinema] .maplibregl-ctrl-bottom-right {
   opacity: 0.6;

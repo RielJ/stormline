@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { BLANK_STYLE, openApp, planWoodridgeDenver } from "./support/app";
+import { BLANK_STYLE, openApp, planWoodridgeDenver, tripEditor } from "./support/app";
 
 /**
  * The blank style plus one empty source carrying the live tiles' credit: the app adds only
@@ -149,4 +149,29 @@ test("Seam 4: Risk levels read as text with an icon, and every data source is cr
   const creditsBox = await credits.boundingBox();
   const dockBox = await page.getByRole("region", { name: "Route timeline" }).boundingBox();
   expect(creditsBox!.y + creditsBox!.height).toBeLessThanOrEqual(dockBox!.y);
+});
+
+test("with no Trip plan shown, only the map is credited, beside the zoom buttons", async ({
+  page,
+}) => {
+  const credits = page.locator(".maplibregl-ctrl-attrib");
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  const expectMapOnly = async () => {
+    await expect(credits).toContainText(/OpenStreetMap/);
+    await expect(credits).not.toContainText(/TomTom|Open-Meteo/);
+    // To the left of the zoom buttons, on the right half of the window.
+    const box = (await credits.boundingBox())!;
+    const zoom = (await zoomIn.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(zoom.x);
+    expect(box.x).toBeGreaterThan(page.viewportSize()!.width / 2);
+  };
+
+  // The landing draws no TomTom Route and no Open-Meteo forecast.
+  await openApp(page, { style: CREDITED_STYLE, enter: "landing" });
+  await expectMapOnly();
+
+  // Nor does the planner before a Trip is planned.
+  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await expect(tripEditor(page)).toBeVisible();
+  await expectMapOnly();
 });
