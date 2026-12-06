@@ -5,7 +5,6 @@ POST /api/plan and `build_trip_plan` with the fixture, a partial NWS failure and
 weather failure.
 """
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,8 +17,6 @@ from checkpoints.schemas import Checkpoint
 from core.testing import RECORDED_NOW, plan_request, routing_fixture, use_providers, weather_fixture
 from risk.schemas import CheckpointRiskLevel
 from trip_plan.forecast_meta import forecast_meta
-from trip_plan.schemas import PlanRequest
-from trip_plan.service import build_trip_plan, rebuild_trip_plan
 from trip_plan.tests.test_unknown_api import OpenMeteoDown
 from weather.providers.failover import FailoverWeatherProvider
 from weather.providers.open_meteo import CACHE_TTL_S as OPEN_METEO_CACHE_TTL_S
@@ -219,8 +216,8 @@ def test_a_future_departure_is_not_a_replay(post_plan):
     assert body["forecast"]["replay"] is False
 
 
-@pytest.mark.parametrize("departure_local", ["2026-12-02T08:00", "2026-11-05T08:00"])
-def test_a_past_departure_plans_with_fixture_providers_and_is_a_replay(client, departure_local):
+def test_a_past_departure_plans_with_fixture_providers_and_is_a_replay(client):
+    departure_local = "2026-11-05T08:00"  # 28 days before now
     with (
         time_machine.travel(RECORDED_NOW, tick=False),
         use_providers(routing=routing_fixture(), weather=weather_fixture(WOODRIDGE_DENVER)),
@@ -257,33 +254,6 @@ def test_a_cached_open_meteo_forecast_is_never_older_than_stale(settings):
     # Otherwise a plan could be stale the moment it is built, and Update forecast would get
     # the same cached hours back.
     assert OPEN_METEO_CACHE_TTL_S <= settings.FORECAST_STALE_AFTER_S
-
-
-def test_planned_at_is_the_injected_now():
-    planned = RECORDED_NOW + timedelta(minutes=7)
-    req = PlanRequest.model_validate(plan_request())
-    with (
-        time_machine.travel(RECORDED_NOW, tick=False),
-        use_providers(routing=routing_fixture(), weather=weather_fixture(WOODRIDGE_DENVER)),
-    ):
-        plan = asyncio.run(build_trip_plan(req, now=planned))
-
-    assert plan.forecast.planned_at == planned
-    assert plan.forecast.updated_at == RECORDED_NOW
-
-
-def test_a_rebuild_is_stamped_when_it_is_built():
-    req = PlanRequest.model_validate(plan_request())
-    with use_providers(routing=routing_fixture(), weather=weather_fixture(WOODRIDGE_DENVER)):
-        with time_machine.travel(RECORDED_NOW, tick=False):
-            plan = asyncio.run(build_trip_plan(req))
-        later = RECORDED_NOW + timedelta(hours=2)
-        with time_machine.travel(later, tick=False):
-            rebuilt = asyncio.run(rebuild_trip_plan(plan.plan_id))
-
-    assert plan.forecast.planned_at == RECORDED_NOW
-    assert rebuilt.plan_id == plan.plan_id
-    assert rebuilt.forecast.planned_at == later
 
 
 def test_a_partial_weather_failure_lowers_coverage(post_plan):

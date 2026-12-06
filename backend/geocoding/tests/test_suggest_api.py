@@ -10,7 +10,6 @@ from core.testing import use_providers
 from geocoding.providers.fixture import FixtureGeocodeProvider
 from geocoding.providers.photon import parse_photon
 from geocoding.providers.tomtom_search import parse_tomtom_search
-from geocoding.rate_limit import LIMIT
 from geocoding.schemas import Suggestion
 from geocoding.service import CACHE_TTL_S, FailoverGeocodeProvider
 from geocoding.tests.test_failover import FakeProvider
@@ -133,12 +132,14 @@ def test_failures_are_not_cached(client):
     assert len(provider.calls) == 2
 
 
-def test_suggest_is_rate_limited_per_ip(client):
+def test_suggest_is_rate_limited_per_ip(client, monkeypatch):
+    # A small limit keeps the test fast; the limit is read per call (see below).
+    monkeypatch.setattr("geocoding.rate_limit.LIMIT", 2)
     with (
         use_providers(geocode=FakeProvider("photon")),
         time_machine.travel("2026-12-03T12:00:05Z", tick=False),
     ):
-        for _ in range(LIMIT):
+        for _ in range(2):
             assert get(client, "woodridge", ip="198.51.100.1").status_code == 200
         limited = get(client, "woodridge", ip="198.51.100.1")
         other_ip = get(client, "woodridge", ip="198.51.100.2")
@@ -148,13 +149,15 @@ def test_suggest_is_rate_limited_per_ip(client):
     assert other_ip.status_code == 200
 
 
-def test_rate_limit_resets_in_the_next_window(client):
+def test_rate_limit_resets_in_the_next_window(client, monkeypatch):
+    monkeypatch.setattr("geocoding.rate_limit.LIMIT", 2)
     with (
         use_providers(geocode=FakeProvider("photon")),
         time_machine.travel("2026-12-03T12:00:05Z", tick=False) as traveller,
     ):
-        for _ in range(LIMIT + 1):
+        for _ in range(3):
             get(client, "woodridge", ip="198.51.100.3")
+        assert get(client, "woodridge", ip="198.51.100.3").status_code == 429
         traveller.shift(60)
         assert get(client, "woodridge", ip="198.51.100.3").status_code == 200
 

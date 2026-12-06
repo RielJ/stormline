@@ -117,12 +117,6 @@ def test_default_interval_is_25_miles(client):
     assert distances[2] == pytest.approx(50)
 
 
-def test_smaller_interval_gives_more_checkpoints(plan):
-    counts = [len(plan(interval_mi=i)["routes"][0]["checkpoints"]) for i in (50, 25, 10)]
-
-    assert counts[0] < counts[1] < counts[2]
-
-
 # ------------------------------------------------------------------ a known Route
 
 

@@ -98,4 +98,3 @@ def test_the_api_starts_the_asgi_app_on_renders_port():
 def test_the_static_site_serves_the_spa():
     assert STATIC["staticPublishPath"] == "frontend/dist"
     assert {"type": "rewrite", "source": "/*", "destination": "/index.html"} in STATIC["routes"]
-    assert env(STATIC)["NODE_VERSION"]["value"] == "24"

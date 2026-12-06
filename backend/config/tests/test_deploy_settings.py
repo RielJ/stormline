@@ -1,17 +1,21 @@
 """Production settings (ticket 15): what render.yaml sets must give a deployable Django.
 
-Settings are read once at import, so each case loads them in a fresh interpreter with the
-environment Render would give the web service.
+Settings are read once at import, so each case runs `config/settings.py` afresh under the
+environment Render would give the web service. Only `manage.py` cases need a new process.
 """
 
 import json
 import os
+import runpy
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from django.conf import global_settings
+from django.core.exceptions import ImproperlyConfigured
 
 BACKEND = Path(__file__).resolve().parents[2]
 # 50 random-looking characters, like the value render.yaml's generateValue produces.
@@ -43,36 +47,39 @@ SETTINGS_KEYS = [
 ]
 
 
+APP_ENV_PREFIXES = ("DJANGO_", "RENDER", "CORS_", "REDIS_", "NWS_", "CLIENT_IP")
+
+
+def _is_app_setting(name: str) -> bool:
+    return name.startswith(APP_ENV_PREFIXES) or name.endswith("_PROVIDER")
+
+
 def _clean_env(**extra: str) -> dict[str, str]:
     """The test process's environment minus every setting the app reads, plus `extra`."""
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(("DJANGO_", "RENDER", "CORS_", "REDIS_", "NWS_", "CLIENT_IP"))
-        and not k.endswith("_PROVIDER")
-    }
+    env = {k: v for k, v in os.environ.items() if not _is_app_setting(k)}
     env.update(extra)
     return env
 
 
-def load_settings(**env: str) -> dict[str, Any]:
-    script = (
-        "import json, django\n"
-        "from django.conf import settings\n"
-        "django.setup()\n"
-        f"print(json.dumps({{k: getattr(settings, k, None) for k in {SETTINGS_KEYS!r}}}))\n"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=BACKEND,
-        env=_clean_env(DJANGO_SETTINGS_MODULE="config.settings", **env),
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stderr
-    loaded: dict[str, Any] = json.loads(result.stdout)
-    return loaded
+LoadSettings = Callable[..., dict[str, Any]]
+
+
+@pytest.fixture
+def load_settings(monkeypatch: pytest.MonkeyPatch) -> LoadSettings:
+    """Run `config/settings.py` under exactly `env` and return SETTINGS_KEYS as JSON values,
+    with Django's defaults for keys the module leaves unset."""
+
+    def load(**env: str) -> dict[str, Any]:
+        for name in [k for k in os.environ if _is_app_setting(k)]:
+            monkeypatch.delenv(name)
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        module = runpy.run_path(str(BACKEND / "config" / "settings.py"))
+        values = {k: module.get(k, getattr(global_settings, k, None)) for k in SETTINGS_KEYS}
+        loaded: dict[str, Any] = json.loads(json.dumps(values))
+        return loaded
+
+    return load
 
 
 def manage(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -86,7 +93,7 @@ def manage(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_local_defaults_are_unchanged():
+def test_local_defaults_are_unchanged(load_settings: LoadSettings):
     s = load_settings()
 
     assert s["DEBUG"] is True
@@ -99,7 +106,7 @@ def test_local_defaults_are_unchanged():
     assert s["DATABASES"] == {}
 
 
-def test_production_settings_come_from_the_environment():
+def test_production_settings_come_from_the_environment(load_settings: LoadSettings):
     s = load_settings(**PRODUCTION)
 
     assert s["DEBUG"] is False
@@ -119,14 +126,12 @@ def test_production_passes_check_deploy():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_production_refuses_to_start_without_a_secret_key():
+def test_production_refuses_to_start_without_a_secret_key(load_settings: LoadSettings):
     """The key signs every plan_id, so a missing one must stop the deploy, not fall back."""
     env = {k: v for k, v in PRODUCTION.items() if k != "DJANGO_SECRET_KEY"}
 
-    result = manage("check", **env)
-
-    assert result.returncode != 0
-    assert "DJANGO_SECRET_KEY" in result.stderr
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
+        load_settings(**env)
 
 
 @pytest.mark.parametrize(
@@ -139,27 +144,27 @@ def test_production_refuses_to_start_without_a_secret_key():
         ),
     ],
 )
-def test_cors_origins_are_trimmed_and_lose_a_trailing_slash(raw, expected):
+def test_cors_origins_are_trimmed_and_lose_a_trailing_slash(load_settings, raw, expected):
     s = load_settings(**{**PRODUCTION, "CORS_ALLOWED_ORIGINS": raw})
 
     assert s["CORS_ALLOWED_ORIGINS"] == expected
 
 
-def test_redis_url_switches_the_cache_to_redis():
+def test_redis_url_switches_the_cache_to_redis(load_settings: LoadSettings):
     s = load_settings(REDIS_URL="redis://red-abc:6379")
 
     assert s["CACHES"]["default"]["BACKEND"].endswith("RedisCache")
     assert s["CACHES"]["default"]["LOCATION"] == "redis://red-abc:6379"
 
 
-def test_the_nws_user_agent_is_a_setting_with_a_default():
+def test_the_nws_user_agent_is_a_setting_with_a_default(load_settings: LoadSettings):
     default = "(stormline, https://github.com/RielJ/stormline)"
     assert load_settings()["NWS_USER_AGENT"] == default
     custom = "(weather-truck-routing, ops@example.com)"
     assert load_settings(NWS_USER_AGENT=custom)["NWS_USER_AGENT"] == custom
 
 
-def test_https_redirect_spares_the_health_check(client, settings):
+def test_https_redirect_spares_the_health_check(client, settings, load_settings):
     """Render's health checks and port detector call the service over plain HTTP."""
     settings.SECURE_SSL_REDIRECT = True
     settings.SECURE_REDIRECT_EXEMPT = load_settings(**PRODUCTION)["SECURE_REDIRECT_EXEMPT"]

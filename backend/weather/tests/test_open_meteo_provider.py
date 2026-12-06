@@ -597,8 +597,11 @@ def test_httpx_stays_quiet_at_info():
 def test_a_trip_plan_grades_checkpoints_from_the_live_provider():
     replay = Replay()
     req = PlanRequest.model_validate(plan_request())
-    with use_providers(routing=routing_fixture(), weather=replay.provider()):
-        plan = asyncio.run(build_trip_plan(req, now=RECORDED_NOW))
+    with (
+        time_machine.travel(RECORDED_NOW, tick=False),
+        use_providers(routing=routing_fixture(), weather=replay.provider()),
+    ):
+        plan = asyncio.run(build_trip_plan(req))
 
     checkpoints = [cp for route in plan.routes for cp in route.checkpoints]
     # One hourly() call: every Checkpoint of every Route, deduplicated into 0.1° cells and

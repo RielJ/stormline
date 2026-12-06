@@ -21,6 +21,7 @@ from core.testing import (
     use_providers,
     weather_fixture,
 )
+from risk.schemas import RISK_SCORE
 
 FIXTURE = Path(__file__).resolve().parents[2] / "weather" / "tests" / "fixtures"
 WEATHER = FIXTURE / "woodridge-denver.json"
@@ -63,12 +64,14 @@ def test_every_checkpoint_is_graded_with_raw_values(plan):
 
     for r in body["routes"]:
         for cp in r["checkpoints"]:
-            assert cp["risk_level"] != "unknown"
-            assert cp["wind_mph"] is not None
-            assert cp["rain_in"] is not None
-            assert cp["snow_in"] is not None
-            assert cp["levels"] is not None
-            assert cp["deciding_condition"] in {"wind", "rain", "snow"}
+            assert cp["wind_mph"] >= 0
+            assert cp["rain_in"] >= 0
+            assert cp["snow_in"] >= 0
+            levels = cp["levels"]
+            assert set(levels) == {"wind", "rain", "snow"}
+            # A Checkpoint takes its worst condition's level, named by deciding_condition.
+            assert cp["risk_level"] == levels[cp["deciding_condition"]]
+            assert RISK_SCORE[cp["risk_level"]] == max(RISK_SCORE[v] for v in levels.values())
 
 
 def test_calm_origin_is_low(plan):

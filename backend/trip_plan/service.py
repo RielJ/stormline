@@ -14,8 +14,8 @@ ticket named in docs/seams/wave-1.md):
 9. ranking         ranking.ranking.rank_routes
 10. forecast meta  trip_plan.forecast_meta.forecast_meta (providers, update time, coverage)
 
-`rebuild_trip_plan(plan_id)` runs steps 2-9 from a `plan_id` alone (ADR-0008), and
-`trip_routes(req)` runs steps 2-3 for the Heatmap's Corridor.
+`trip_routes(req)` runs steps 2-3 for the Heatmap's Corridor, from the Trip inside a
+`plan_id` (ADR-0008).
 """
 
 from dataclasses import dataclass
@@ -67,18 +67,10 @@ class TripRoutes:
     notice: str | None
 
 
-async def build_trip_plan(req: PlanRequest, now: datetime | None = None) -> PlanResponse:
-    now = now or datetime.now(UTC)
+async def build_trip_plan(req: PlanRequest) -> PlanResponse:
+    now = datetime.now(UTC)
     validate_trip(req, now)
     return await _build(req, encode_plan_id(req), now)
-
-
-async def rebuild_trip_plan(plan_id: str, now: datetime | None = None) -> PlanResponse:
-    """The Trip plan for a `plan_id` on any instance, even one with an empty cache
-    (ADR-0008). `validate_trip` is skipped: the signature proves the Trip passed it when the
-    plan_id was issued, and a departure that has passed since must not break the link.
-    `forecast.planned_at` is the rebuild's time: the plan_id does not hold it."""
-    return await _build(request_from_plan_id(plan_id), plan_id, now or datetime.now(UTC))
 
 
 def request_from_plan_id(plan_id: str) -> PlanRequest:
