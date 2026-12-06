@@ -20,7 +20,8 @@ const LEGEND = { origin: "Which origin?", destination: "Which destination?" } as
 /**
  * The places that match an ambiguous origin or destination, each with its region (in the
  * label) and country, as a radio group. A choice fills the draft and never plans; nothing
- * is chosen until the user picks one.
+ * is chosen until the user picks one. `min-w-0` overrides a fieldset's min-content width, so
+ * long labels truncate instead of widening the column.
  */
 export function PlaceCandidates({ role, match }: { role: PlaceRole; match: PlaceMatch }) {
   const name = useId();
@@ -29,7 +30,7 @@ export function PlaceCandidates({ role, match }: { role: PlaceRole; match: Place
   const selected = selectedCandidate(match, place);
 
   return (
-    <fieldset className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-2.5">
+    <fieldset className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-muted/30 p-2.5">
       <legend className="px-1 text-xs font-medium">{LEGEND[role]}</legend>
       {match.candidates.map((candidate, index) => (
         <label
