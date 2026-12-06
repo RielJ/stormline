@@ -233,6 +233,47 @@ test("Flow 1 step 7 and 8: Plan Trip waits for one origin, then plans and shows 
   await expect(page.getByRole("complementary", { name: "Recommended route" })).toBeVisible();
 });
 
+test("Long place names in both pickers stay inside the editor, with no sideways scroll", async ({
+  page,
+}) => {
+  const long = (label: string, i: number) =>
+    candidate({ label, lat: 39 + i, lon: -100 - i }, { departure_local: DEPARTURE });
+  await mockInterpret(page, {
+    ...TWO_ORIGINS,
+    proposal: { ...TWO_ORIGINS.proposal, destination: null },
+    destination: {
+      text: "Denver CO",
+      status: "ambiguous",
+      candidates: [
+        long("Denver, CO", 0),
+        long("Denver Colorado Temple, Centennial, Arapahoe County, CO", 1),
+        long("Denver International Airport, Denver, Adams County, CO", 2),
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openDescribe(page);
+  await interpret(page, "Woodridge to Denver CO, 42000 lb, 8 AM");
+
+  const destinations = proposal(page).getByRole("group", { name: "Which destination?" });
+  await expect(destinations.getByRole("radio")).toHaveCount(3);
+  // No box in the editor that can scroll is wider than it shows: no horizontal scrollbar.
+  const overflowing = await tripEditor(page).evaluate((root) =>
+    [root, ...root.querySelectorAll("*")]
+      .filter(
+        (el) =>
+          el.scrollWidth > el.clientWidth + 1 &&
+          ["auto", "scroll"].includes(getComputedStyle(el).overflowX),
+      )
+      .map((el) => `${el.tagName}.${el.className}`.slice(0, 80)),
+  );
+  expect(overflowing).toEqual([]);
+  // The country column stays inside the picker.
+  const picker = (await destinations.boundingBox())!;
+  const country = (await destinations.getByText("United States").first().boundingBox())!;
+  expect(country.x + country.width).toBeLessThanOrEqual(picker.x + picker.width);
+});
+
 test("Flow 2 step 1: the command bar and the Trip fields edit one draft", async ({ page }) => {
   await mockInterpret(page, TWO_ORIGINS);
   await openDescribe(page);
