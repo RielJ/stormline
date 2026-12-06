@@ -6,16 +6,8 @@ import type { Interpretation } from "@/features/trip-editor/proposal";
 /** A place field of the Trip editor. */
 export type PlaceField = "origin" | "destination";
 
-/**
- * The editor's modes: Describe (a sentence and the proposal it gives) and Map (the full
- * Trip card). Both edit the same draft, so switching keeps every value.
- */
-export type EditorMode = "describe" | "map";
-
-/** The mode an opening starts in, unless it names one: an empty start describes. */
-export function defaultModeOf(prefill: DraftPrefill): EditorMode {
-  return prefill === "empty" ? "describe" : "map";
-}
+/** What takes focus when the editor opens: the command bar or a place field. */
+export type OpeningFocus = "prompt" | PlaceField;
 
 /** The command bar's limit, the same as the API's. */
 export const MAX_PROMPT_LENGTH = 500;
@@ -104,7 +96,6 @@ type EditorState = {
   open: boolean;
   /** Each opening's number: a reply that arrives after its editor closed is dropped. */
   session: number;
-  mode: EditorMode;
   /** What the editor was opened with: it names the primary action. */
   prefill: DraftPrefill;
   /** The control that opened the editor; it gets focus back on close, so close keeps it. */
@@ -115,8 +106,6 @@ type EditorState = {
   search: Record<PlaceField, FieldSearch>;
   /** The place field whose menu is open; Escape closes it before it cancels the editor. */
   menuField: PlaceField | null;
-  /** The collapsed Trip details section (Sampling interval, Hours of Service, Units). */
-  detailsOpen: boolean;
   /** The shared link's fields that need attention, in form order; empty for none. */
   urlIssues: readonly string[];
   /**
@@ -126,10 +115,12 @@ type EditorState = {
   highlightField: EditorTarget | null;
   highlightRequest: number;
   placeNote: PlaceNote | null;
-  /** Describe mode's command bar text; it survives mode switches and Prompt again. */
+  /** The command bar's text. */
   prompt: string;
-  /** The command bar takes focus once (on a Describe opening and Prompt again). */
+  /** The command bar takes focus once (on an empty opening, or when asked). */
   promptFocus: boolean;
+  /** The command bar interprets its text once (the landing's description); it clears this. */
+  interpretRequested: boolean;
   interpretStatus: InterpretStatus;
   /** The last interpretation merged into the draft, or null before any. */
   interpretation: Interpretation | null;
@@ -146,9 +137,8 @@ type EditorState = {
 type EditorActions = {
   show: (opening: {
     prefill: DraftPrefill;
-    mode: EditorMode;
     launcher: HTMLElement | null;
-    focusField: PlaceField | null;
+    focus: OpeningFocus;
     urlIssues: readonly string[];
   }) => void;
   close: () => void;
@@ -160,16 +150,16 @@ type EditorActions = {
   clearSearch: (field: PlaceField) => void;
   swapSearch: () => void;
   setMenuField: (field: PlaceField | null) => void;
-  setDetailsOpen: (open: boolean) => void;
-  /** Focus and highlight `target` (map-mode-form draws it); null once it has. */
+  /** Focus and highlight `target` (editor-body draws it); null once it has. */
   highlight: (target: EditorTarget | null) => void;
   setPlaceNote: (note: PlaceNote | null) => void;
-  /** Switch modes; the draft, prompt and interpretation stay. */
-  setMode: (mode: EditorMode) => void;
   setPrompt: (prompt: string) => void;
-  /** Ask the command bar to take focus (Prompt again); `promptFocused` clears it. */
+  /** Ask the command bar to take focus; `promptFocused` clears it. */
   focusPrompt: () => void;
   promptFocused: () => void;
+  /** Put `text` in the command bar and ask it to interpret it once; `interpretStarted` clears it. */
+  requestInterpret: (text: string) => void;
+  interpretStarted: () => void;
   setInterpretStatus: (status: InterpretStatus) => void;
   setInterpretation: (interpretation: Interpretation, announcement: string) => void;
   /** The flash for interpretation `seq` has played. */
@@ -179,20 +169,19 @@ type EditorActions = {
 const CLOSED: EditorState = {
   open: false,
   session: 0,
-  mode: "map",
   prefill: "empty",
   launcher: null,
   focusField: null,
   focusRequest: 0,
   search: { origin: NO_SEARCH, destination: NO_SEARCH },
   menuField: null,
-  detailsOpen: false,
   urlIssues: [],
   highlightField: null,
   highlightRequest: 0,
   placeNote: null,
   prompt: "",
   promptFocus: false,
+  interpretRequested: false,
   interpretStatus: { kind: "idle" },
   interpretation: null,
   announcement: "",
@@ -202,17 +191,15 @@ const CLOSED: EditorState = {
 
 export const useEditorStore = create<EditorState & EditorActions>()((set, get) => ({
   ...CLOSED,
-  show: ({ prefill, mode, launcher, focusField, urlIssues }) =>
+  show: ({ prefill, launcher, focus, urlIssues }) =>
     set({
       ...CLOSED,
       open: true,
       session: get().session + 1,
-      mode,
       prefill,
       launcher,
-      // Describe opens on its command bar; Map mode on a place field.
-      focusField: mode === "map" ? focusField : null,
-      promptFocus: mode === "describe",
+      focusField: focus === "prompt" ? null : focus,
+      promptFocus: focus === "prompt",
       focusRequest: get().focusRequest + 1,
       highlightRequest: get().highlightRequest,
       urlIssues,
@@ -241,15 +228,15 @@ export const useEditorStore = create<EditorState & EditorActions>()((set, get) =
   clearSearch: (field) => set({ search: { ...get().search, [field]: NO_SEARCH } }),
   swapSearch: () => set({ search: swappedSearch(get().search) }),
   setMenuField: (menuField) => set({ menuField }),
-  setDetailsOpen: (detailsOpen) => set({ detailsOpen }),
   highlight: (target) =>
     set({ highlightField: target, highlightRequest: get().highlightRequest + 1 }),
   setPlaceNote: (placeNote) => set({ placeNote }),
-  // A place field that mounts with the new mode must not take focus from the switch.
-  setMode: (mode) => set({ mode, focusField: null, menuField: null }),
   setPrompt: (prompt) => set({ prompt: prompt.slice(0, MAX_PROMPT_LENGTH) }),
   focusPrompt: () => set({ promptFocus: true }),
   promptFocused: () => set({ promptFocus: false }),
+  requestInterpret: (text) =>
+    set({ prompt: text.slice(0, MAX_PROMPT_LENGTH), interpretRequested: text.trim() !== "" }),
+  interpretStarted: () => set({ interpretRequested: false }),
   setInterpretStatus: (interpretStatus) => set({ interpretStatus }),
   setInterpretation: (interpretation, announcement) =>
     set({

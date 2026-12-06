@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
 
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/lib/utils";
 import { Label } from "@/shared/ui/label";
 import { Textarea } from "@/shared/ui/textarea";
 import { MAX_PROMPT_LENGTH, useEditorStore } from "@/features/trip-editor/editor-store";
@@ -13,7 +14,8 @@ export const DISCLOSURE =
 const EXAMPLE = "Woodridge, IL to Denver, CO tomorrow at 6 AM, 42,000 lb";
 
 /**
- * Describe mode's command bar: a labelled textarea of up to 500 characters with a counter.
+ * The editor's command bar, a compact composer over the Trip fields: a labelled textarea of
+ * up to 500 characters with the disclosure, a counter and **Interpret** along its bottom.
  * Typing only changes the text; Enter (Shift+Enter is a new line) or **Interpret** sends it
  * once. A failure, such as a 429 with its retry time, shows under it and keeps the text.
  */
@@ -27,6 +29,7 @@ export function CommandBar() {
   const setPrompt = useEditorStore((s) => s.setPrompt);
   const status = useEditorStore((s) => s.interpretStatus);
   const wantsFocus = useEditorStore((s) => s.promptFocus);
+  const wantsInterpret = useEditorStore((s) => s.interpretRequested);
   const interpret = useInterpret();
   const empty = prompt.trim() === "";
 
@@ -35,6 +38,14 @@ export function CommandBar() {
     ref.current?.focus();
     useEditorStore.getState().promptFocused();
   }, [wantsFocus]);
+
+  // The landing's description is interpreted as the editor opens.
+  useEffect(() => {
+    // Read the store, not the render's value: a second effect run must not send it twice.
+    if (!wantsInterpret || !useEditorStore.getState().interpretRequested) return;
+    useEditorStore.getState().interpretStarted();
+    interpret();
+  }, [wantsInterpret, interpret]);
 
   return (
     <form
@@ -45,42 +56,51 @@ export function CommandBar() {
         interpret();
       }}
     >
-      <Label htmlFor={id}>Describe your Trip</Label>
-      <Textarea
-        ref={ref}
-        id={id}
-        rows={4}
-        maxLength={MAX_PROMPT_LENGTH}
-        value={prompt}
-        placeholder={EXAMPLE}
-        autoComplete="off"
-        aria-describedby={`${counterId} ${disclosureId}${status.kind === "failed" ? ` ${errorId}` : ""}`}
-        aria-invalid={status.kind === "failed" || undefined}
-        className="min-h-28 max-h-56 resize-none"
-        onChange={(e) => setPrompt(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          interpret();
-        }}
-      />
-      <div className="flex items-center gap-2">
-        <p id={counterId} className="mr-auto text-xs text-muted-foreground tabular-nums">
-          {prompt.length}/{MAX_PROMPT_LENGTH}
-          <span className="sr-only"> characters</span>
-        </p>
-        <Button type="submit" size="sm" disabled={empty} aria-busy={status.kind === "pending"}>
-          {status.kind === "pending" ? (
-            <LoaderCircle data-icon="inline-start" className="animate-spin" />
-          ) : (
-            <Sparkles data-icon="inline-start" />
-          )}
-          Interpret
-        </Button>
+      <Label htmlFor={id} className="sr-only">
+        Describe your Trip
+      </Label>
+      <div
+        className={cn(
+          "flex flex-col rounded-xl border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+          status.kind === "failed" && "border-destructive ring-3 ring-destructive/20",
+        )}
+      >
+        <Textarea
+          ref={ref}
+          id={id}
+          rows={2}
+          maxLength={MAX_PROMPT_LENGTH}
+          value={prompt}
+          placeholder={`Describe your Trip, e.g. ${EXAMPLE}`}
+          autoComplete="off"
+          aria-describedby={`${counterId} ${disclosureId}${status.kind === "failed" ? ` ${errorId}` : ""}`}
+          aria-invalid={status.kind === "failed" || undefined}
+          className="min-h-14 max-h-40 resize-none rounded-xl border-0 bg-transparent shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            interpret();
+          }}
+        />
+        <div className="flex items-end gap-3 px-2.5 pb-2">
+          <p id={disclosureId} className="mr-auto text-[11px] leading-snug text-muted-foreground">
+            {DISCLOSURE}
+          </p>
+          <p id={counterId} className="text-[11px] text-muted-foreground tabular-nums">
+            {prompt.length}/{MAX_PROMPT_LENGTH}
+            <span className="sr-only"> characters</span>
+          </p>
+          <Button type="submit" size="sm" disabled={empty} aria-busy={status.kind === "pending"}>
+            {status.kind === "pending" ? (
+              <LoaderCircle data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <Sparkles data-icon="inline-start" />
+            )}
+            Interpret
+          </Button>
+        </div>
       </div>
-      <p id={disclosureId} className="text-xs text-muted-foreground">
-        {DISCLOSURE}
-      </p>
       {status.kind === "failed" ? (
         <p id={errorId} role="alert" className="flex gap-1.5 text-xs text-destructive">
           <CircleAlert aria-hidden className="mt-px size-3.5 flex-none" />

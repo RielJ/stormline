@@ -49,7 +49,7 @@ export type Submission = {
 /** What a new editor draft starts from: the submitted Trip, or nothing but the defaults. */
 export type DraftPrefill = "submitted" | "empty";
 
-/** The editor mode a page action asks for; 04a opens the editor in it, then clears it. */
+/** A page action (Reset) asks for an empty editor; 04a opens it on its command bar, then clears it. */
 export type RequestedMode = "describe";
 
 type TripSession = {
@@ -95,7 +95,7 @@ type TripActions = {
   cancelDraft: () => void;
   /** Commits the draft as the Trip and submits it. False (draft kept) if it is incomplete. */
   commitDraft: () => boolean;
-  /** Clears the Trip, every submission, the draft, and asks for Describe mode (Reset). */
+  /** Clears the Trip, every submission, the draft, and asks for an empty editor (Reset). */
   resetSession: () => void;
   clearRequestedMode: () => void;
 };

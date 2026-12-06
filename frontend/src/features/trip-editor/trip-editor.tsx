@@ -1,26 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect } from "react";
 import { FocusScope } from "radix-ui/internal";
-import { AnimatePresence, animate, motion, useIsPresent } from "motion/react";
 import { CircleAlert } from "lucide-react";
 
 import { useIsPhone } from "@/shared/layout/use-is-phone";
-import { usePrefersReducedMotion } from "@/shared/lib/use-prefers-reduced-motion";
 import { cn } from "@/shared/lib/utils";
 import { useVeil } from "@/shared/motion/veil";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { usePickStore } from "@/features/map-pick/pick-store";
 import { usePlaybackStore } from "@/features/playback/playback-store";
+import { EditorBody } from "@/features/trip-editor/editor-body";
 import { useEditorStore } from "@/features/trip-editor/editor-store";
-import { DescribeMode } from "@/features/trip-editor/describe-mode";
-import {
-  CONTENT_BLUR_PX,
-  MODE_SWITCH,
-  SHEET_EASE,
-  motionTransition,
-  stepOf,
-} from "@/features/trip-editor/describe-sequences";
-import { MapModeForm } from "@/features/trip-editor/map-mode-form";
-import { ModeSwitch } from "@/features/trip-editor/mode-switch";
 import { openTripEditor } from "@/features/trip-editor/open-trip-editor";
 import { useCancelTripEditor } from "@/features/trip-editor/use-cancel-trip-editor";
 import { RecentTripsControl } from "@/features/trip-editor/recent-trips-control";
@@ -56,14 +45,14 @@ function isTyping(target: EventTarget | null): boolean {
 
 /**
  * Opens the editor: on `/` (outside a text field and a playback), and on the Trip store's
- * requested mode, which Reset sets.
+ * request for an empty start, which Reset sets.
  */
 function useEditorLaunchers(): void {
   const requested = useTripStore((s) => s.requestedMode);
   useEffect(() => {
     if (requested === null) return;
     useTripStore.getState().clearRequestedMode();
-    openTripEditor({ prefill: "empty", mode: requested });
+    openTripEditor({ prefill: "empty" });
   }, [requested]);
 
   useEffect(() => {
@@ -139,7 +128,7 @@ export function TripEditor() {
                 "top-auto bottom-0 max-h-[calc(100dvh-1rem)] max-w-full translate-y-0 rounded-b-none pb-[env(safe-area-inset-bottom)] sm:max-w-full",
                 EDITOR_MOTION.sheetClassName,
               )
-            : cn("sm:max-w-[600px]", EDITOR_MOTION.className),
+            : cn("sm:max-w-[640px]", EDITOR_MOTION.className),
         )}
         // The editor stays open on clicks elsewhere; only Cancel or Escape close it. Radix
         // reports only Escape through onOpenChange (no close button, outside clicks ignored).
@@ -173,114 +162,12 @@ export function TripEditor() {
   );
 }
 
-/**
- * The open mode: Describe (command bar and proposal) or Map (the full Trip card). A mode
- * switch reads as one card changing height (spec: Editor motion): the body morphs from its
- * old height to the new one while the old content fades out and the new one fades in from
- * a slight blur. At rest the body's height is `auto`, so it grows with the proposal and
- * scrolls inside the editor's max height as before.
- */
-function EditorBody() {
-  const mode = useEditorStore((s) => s.mode);
-  const reduced = usePrefersReducedMotion();
-  const phone = useIsPhone();
-  const ref = useRef<HTMLDivElement>(null);
-  const lastHeight = useRef<number | null>(null);
-  const lastMode = useRef(mode);
-
-  // The height before a switch: the observer reports after layout, so in the layout
-  // effect below it still holds the old mode's height.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (el.style.height === "" || el.style.height === "auto") {
-        lastHeight.current = el.getBoundingClientRect().height;
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const from = lastHeight.current;
-    if (lastMode.current === mode || !el || from === null) {
-      lastMode.current = mode;
-      return;
-    }
-    lastMode.current = mode;
-    if (reduced) return;
-    // The new height, inside the editor's max height; then morph to it and let go.
-    el.style.height = "auto";
-    const to = el.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) return;
-    const morph = animate(
-      el,
-      { height: [from, to] },
-      motionTransition(stepOf(MODE_SWITCH, "card"), {
-        reduced,
-        ease: phone ? SHEET_EASE : undefined,
-      }),
-    );
-    void morph.then(() => {
-      el.style.height = "auto";
-      lastHeight.current = el.getBoundingClientRect().height;
-    });
-    return () => {
-      morph.stop();
-      el.style.height = "auto";
-    };
-  }, [mode, reduced, phone]);
-
-  const body = mode === "describe" ? <DescribeMode /> : <MapModeForm />;
-  return (
-    <div ref={ref} className="relative flex min-h-0 flex-col overflow-hidden">
-      {reduced ? (
-        // Under reduced motion the old content goes at once and the new one fades in.
-        <ModeContent key={mode}>{body}</ModeContent>
-      ) : (
-        <AnimatePresence initial={false} mode="popLayout">
-          <ModeContent key={mode}>{body}</ModeContent>
-        </AnimatePresence>
-      )}
-    </div>
-  );
-}
-
-/** One mode's content. While it fades out it is inert, so nothing in it takes input. */
-function ModeContent({ children }: { children: ReactNode }) {
-  const reduced = usePrefersReducedMotion();
-  const present = useIsPresent();
-  return (
-    <motion.div
-      inert={!present}
-      className="flex min-h-0 flex-col"
-      initial={{ opacity: 0, filter: reduced ? "blur(0px)" : `blur(${CONTENT_BLUR_PX}px)` }}
-      animate={{
-        opacity: 1,
-        filter: "blur(0px)",
-        // No filter left at rest: it would make a containing block for fixed descendants.
-        transitionEnd: { filter: "none" },
-        transition: motionTransition(stepOf(MODE_SWITCH, "content-in"), { reduced }),
-      }}
-      exit={{
-        opacity: 0,
-        transition: motionTransition(stepOf(MODE_SWITCH, "content-out"), { reduced }),
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 function EditorHeader() {
   const issues = useEditorStore((s) => s.urlIssues);
   return (
     <div className="flex flex-col gap-2 px-4 pt-3.5 pb-3">
       <div className="flex items-center gap-2">
         <DialogTitle className="mr-auto text-[17px] font-bold">Trip editor</DialogTitle>
-        <ModeSwitch />
         <RecentTripsControl />
       </div>
       <DialogDescription className="sr-only">

@@ -9,7 +9,7 @@ import { useTripStore } from "@/features/trip-form/trip-store";
 /**
  * Back to the empty start, inside the planner: every Trip input at its default, no
  * submitted Trip, recovery copy or draft, no cached Trip plan, no playback and a bare URL.
- * It asks the editor for Describe mode (`requestedMode`). Global settings (units) are not
+ * It asks for an empty editor (`requestedMode`). Global settings (units) are not
  * Trip inputs and stay.
  */
 export function resetTrip({ queryClient }: { queryClient: QueryClient }): void {

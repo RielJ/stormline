@@ -1,8 +1,4 @@
-import {
-  defaultModeOf,
-  useEditorStore,
-  type EditorMode,
-} from "@/features/trip-editor/editor-store";
+import { useEditorStore, type OpeningFocus } from "@/features/trip-editor/editor-store";
 import { abortInterpret } from "@/features/trip-editor/use-interpret";
 import { usePickStore } from "@/features/map-pick/pick-store";
 import { isDemoActive } from "@/features/demo-session/demo-session";
@@ -21,16 +17,24 @@ export type OpenTripEditor = {
    * the global units stay as they are.
    */
   prefill: DraftPrefill;
-  /**
-   * The mode to open in. By default an empty start opens Describe (its command bar) and a
-   * submitted Trip opens Map mode.
-   */
-  mode?: EditorMode;
   /** Values laid over the prefill, e.g. the valid part of an incomplete shared link. */
   draft?: Partial<TripInputs>;
   /** The shared link's fields that need attention; the editor names them in an alert. */
   urlIssues?: readonly string[];
+  /** Where focus goes first; by default the command bar on an empty start, else Origin. */
+  focus?: OpeningFocus;
 };
+
+/**
+ * An empty start opens on the command bar. A Trip to edit (Edit Trip, a shared link, a
+ * Recent trip) opens on the Origin field, so the form is ready to change.
+ */
+function openingFocusOf(
+  prefill: DraftPrefill,
+  draft: Partial<TripInputs> | undefined,
+): OpeningFocus {
+  return prefill === "empty" && draft === undefined ? "prompt" : "origin";
+}
 
 /** The control that has focus now: the editor's launcher, which gets focus back on close. */
 function focusedControl(): HTMLElement | null {
@@ -46,9 +50,9 @@ function focusedControl(): HTMLElement | null {
  */
 export function openTripEditor({
   prefill,
-  mode = defaultModeOf(prefill),
   draft,
   urlIssues = [],
+  focus = openingFocusOf(prefill, draft),
 }: OpenTripEditor): void {
   if (isDemoActive()) return;
   const editor = useEditorStore.getState();
@@ -57,7 +61,7 @@ export function openTripEditor({
   abortInterpret();
   trip.openDraft(prefill);
   if (draft) trip.setDraft(draft);
-  editor.show({ prefill, mode, launcher, focusField: "origin", urlIssues });
+  editor.show({ prefill, launcher, focus, urlIssues });
 }
 
 /** Cancel: drops the draft, so the Trip and its Trip plan show again unchanged. */

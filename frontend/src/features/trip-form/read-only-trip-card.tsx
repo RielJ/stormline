@@ -59,12 +59,12 @@ function plannedLine(plan: PlanResponse | undefined): string | null {
   return at ? `Planned ${at}` : null;
 }
 
-/** Opens the Trip editor on the submitted Trip, in Map mode (spec: Edit Trip). */
+/** Opens the Trip editor on the submitted Trip, focus on Origin (spec: Edit Trip). */
 function editTrip(): void {
   openTripEditor({ prefill: "submitted" });
 }
 
-/** Opens a fresh editor in Describe mode; Cancel still brings this Trip plan back. */
+/** Opens a fresh editor on its command bar; Cancel still brings this Trip plan back. */
 function planAnotherTrip(): void {
   openTripEditor({ prefill: "empty" });
 }
@@ -174,7 +174,7 @@ function CardHeader({ shown, onCollapse }: { shown: Shown; onCollapse: (() => vo
           aria-label="Reset"
           title="Reset"
           className="mt-1 flex-none text-muted-foreground"
-          // The editor opens empty after a Reset (the Trip store's requested mode).
+          // The editor opens empty after a Reset (the Trip store's `requestedMode`).
           onClick={() => resetTrip({ queryClient })}
         >
           <RotateCcw />

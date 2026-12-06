@@ -134,7 +134,7 @@ export function candidatesToChoose(match: PlaceMatch, place: Place | null): bool
  * - A mentioned Departure time or Load weight becomes the proposal's value, or empty when it
  *   is invalid or unresolved. Mentioned Trip details take the proposal's value when it has
  *   one; an invalid one keeps the draft's and is named.
- * - A new origin with no Departure time departs at its next full hour, as in Map mode.
+ * - A new origin with no Departure time departs at its next full hour, as when it is chosen by hand.
  */
 export function mergeInterpretation({
   draft,

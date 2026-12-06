@@ -117,7 +117,7 @@ export function LoadWeight() {
         {invalid
           ? `Enter a weight from 0 to ${numberFormat.format(maxIn(unit))} ${unit}.`
           : draftLb === null
-            ? "Freight only, without tractor and trailer. Needed to plan."
+            ? "Freight only, without tractor and trailer."
             : `Freight only, without tractor and trailer · ${numberFormat.format(
                 toUnit({ lb: draftLb, unit: otherUnit }),
               )} ${otherUnit}`}

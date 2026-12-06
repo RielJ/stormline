@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
+import { FieldInfo } from "@/features/trip-form/fields/field-info";
 import { editTrip, useEditedTrip } from "@/features/trip-form/trip-store";
 import { MAX_DRIVEN_H, MAX_SINCE_BREAK_H } from "@/features/trip-form/url-trip";
 
@@ -15,30 +16,56 @@ export function Hos() {
   const driven = useEditedTrip((t) => t.hosDrivenH);
   const sinceBreak = useEditedTrip((t) => t.hosSinceBreakH);
   const switchId = useId();
+  const purposeId = useId();
   const hintId = useId();
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={switchId}>Hours of Service</Label>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor={switchId}>Hours of Service</Label>
+            <FieldInfo label="Hours of Service">
+              <p>
+                US federal rules limit how long a truck driver may drive before resting. With this
+                on, the plan adds Rest stops:
+              </p>
+              <ul className="list-disc space-y-1 pl-4">
+                <li>a 30-min Break after 8 h of driving</li>
+                <li>
+                  a 10-h Off-duty period after 11 h of driving, after which driving hours count from
+                  zero
+                </li>
+              </ul>
+              <p>
+                If the driver has already driven today, enter those hours so the first Rest stops
+                come sooner.
+              </p>
+              <p className="text-muted-foreground">Turn it off to plan without Rest stops.</p>
+            </FieldInfo>
+          </div>
+          <p id={purposeId} className="text-xs text-muted-foreground">
+            Adds the rest stops US law requires, so arrival times are realistic.
+          </p>
+        </div>
         <Switch
           id={switchId}
           checked={hos}
-          aria-describedby={hintId}
+          aria-describedby={`${purposeId} ${hintId}`}
           onCheckedChange={(checked) => editTrip({ hos: checked })}
         />
       </div>
       {hos ? (
         <div className="grid grid-cols-2 gap-2">
           <HoursField
-            label="Driven this shift"
+            label="Driven so far this shift"
             value={driven}
             max={MAX_DRIVEN_H}
             describedBy={hintId}
             onCommit={(h) => editTrip({ hosDrivenH: h, hosSinceBreakH: Math.min(sinceBreak, h) })}
           />
           <HoursField
-            label="Since last Break"
+            label="Driven since the last Break"
             value={sinceBreak}
             max={Math.min(MAX_SINCE_BREAK_H, driven)}
             describedBy={hintId}
@@ -46,29 +73,33 @@ export function Hos() {
           />
         </div>
       ) : null}
-      <p id={hintId} className="text-sm text-muted-foreground">
-        {hos ? hosHint(driven, sinceBreak) : "Off: ETAs count driving time only."}
+      <p
+        id={hintId}
+        className="rounded-lg border bg-background/60 px-3 py-2 text-sm text-muted-foreground"
+      >
+        {hos
+          ? hosHint(driven, sinceBreak)
+          : "No Rest stops are planned. Arrival times count driving only."}
       </p>
     </div>
   );
 }
 
-/** What the hours mean for the first shift, e.g. "Break in 5 h, Off-duty period in 6 h." */
+/** When the first Rest stops come, e.g. "First Break in 6 h, first Off-duty period in 8 h." */
 function hosHint(driven: number, sinceBreak: number): string {
   if (driven === 0) {
-    return "Rested driver: 30-min Break after 8 h of driving, 10-h Off-duty period after 11 h.";
+    return "First 30-min Break after 8 h of driving, first 10-h Off-duty period after 11 h.";
   }
   const offDutyIn = MAX_DRIVEN_H - driven;
   const breakIn = MAX_SINCE_BREAK_H - sinceBreak;
-  if (offDutyIn === 0) return "Shift used up: the trip starts with a 10-h Off-duty period.";
-  const offDuty = `Off-duty period in ${formatHours(offDutyIn)}`;
+  if (offDutyIn === 0)
+    return "No driving left this shift: the Trip starts with a 10-h Off-duty period.";
+  if (breakIn === 0) {
+    return `The Trip starts with a 30-min Break, then the first Off-duty period in ${offDutyIn} h.`;
+  }
   return breakIn < offDutyIn
-    ? `Break in ${formatHours(breakIn)}, ${offDuty}. Then the usual 8 h / 11 h.`
-    : `${offDuty} (no Break needed first). Then the usual 8 h / 11 h.`;
-}
-
-function formatHours(h: number): string {
-  return h === 0 ? "0 h (at the origin)" : `${h} h`;
+    ? `First Break in ${breakIn} h, first Off-duty period in ${offDutyIn} h.`
+    : `First Off-duty period in ${offDutyIn} h, before a Break is due.`;
 }
 
 type HoursFieldProps = {

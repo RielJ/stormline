@@ -15,10 +15,7 @@ import {
 } from "@/features/trip-editor/proposal";
 import { useTripStore } from "@/features/trip-form/trip-store";
 
-/** Trip details: a prompt-derived or invalid one opens the collapsed section. */
-const DETAIL_FIELDS = new Set(["interval_mi", "hos", "hos_driven_h", "hos_since_break_h", "units"]);
-
-/** The zone's next full hour, read at merge time (the page clock, as in Map mode). */
+/** The zone's next full hour, read at merge time (the page clock, as when Origin is chosen by hand). */
 const defaultDeparture = (timeZone: string) => nextHourLocal(timeZone);
 
 /** The one request in flight; a new Interpret replaces it. */
@@ -30,7 +27,7 @@ function failureMessage(error: unknown): string {
     // A 429's message carries its retry time ("Try again in 42 seconds.").
     if (error.status === 429) return error.message;
     if (error.status >= 500) {
-      return "Interpretation is unavailable right now. Try again, or set the Trip in Map mode.";
+      return "Interpretation is unavailable right now. Try again, or fill in the Trip below.";
     }
     return error.message;
   }
@@ -42,8 +39,6 @@ function settle(interpretation: Interpretation): void {
   if (!draft) return;
   const editor = useEditorStore.getState();
   editor.setInterpretation(interpretation, proposalAnnouncement({ draft, interpretation }));
-  const detail = [...interpretation.fromText, ...interpretation.invalid.map((i) => i.field)];
-  if (detail.some((field) => DETAIL_FIELDS.has(field))) editor.setDetailsOpen(true);
 }
 
 /**
@@ -86,7 +81,7 @@ export async function interpretPrompt({
     if (merged.interpretation.fromText.includes("units")) {
       useUnitsStore.getState().setSystem(merged.interpretation.units);
     }
-    // The timezone lookups Map mode's Departure time makes are already answered.
+    // The timezone lookups the Departure time field makes are already answered.
     for (const match of [response.origin, response.destination]) {
       for (const c of match.candidates) {
         queryClient.setQueryData(timeZoneQuery(c).queryKey, c.timezone);
