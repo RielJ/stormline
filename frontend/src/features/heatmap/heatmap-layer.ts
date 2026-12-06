@@ -116,7 +116,7 @@ function useFadeIn(ready: boolean): number {
 /**
  * The smooth risk zones: one BitmapLayer per Slider hour, painted when the Heatmap arrives
  * and uploaded once. `hour` is the fractional Slider hour from the playback store: the hour
- * it falls in shows at full opacity and the next fades in on top, so the zones blend
+ * it falls in fades out as the next fades in on top (`crossFade`), so the zones blend
  * between hours. Moving the slider only changes `visible` and `opacity`; nothing is
  * repainted or fetched (story 63, ADR-0009).
  *
@@ -149,7 +149,7 @@ export function useHeatmapLayers(
 
   // One layer per painted hour, kept while the Heatmap stays the same.
   const images = painted && painted.zones === zones ? painted.images : null;
-  const { base, over, overOpacity } = crossFade(hour, Math.max(0, hours - 1));
+  const { base, baseOpacity, over, overOpacity } = crossFade(hour, Math.max(0, hours - 1));
   const fade = useFadeIn(fadeIn && images !== null);
   // The dock's Risk zones toggle: hidden zones keep their painted hours.
   const shown = useRiskZonesToggle((s) => s.shown);
@@ -169,10 +169,10 @@ export function useHeatmapLayers(
           bounds: zones.bounds,
           textureParameters: SMOOTH,
           visible: h === base || showOver,
-          opacity: (showOver ? overOpacity : 1) * fade,
+          opacity: (showOver ? overOpacity : baseOpacity) * fade,
         }),
       );
     });
     return layers;
-  }, [zones, images, base, over, overOpacity, fade, shown]);
+  }, [zones, images, base, baseOpacity, over, overOpacity, fade, shown]);
 }
