@@ -5,7 +5,6 @@ import {
   ambientMap,
   expectAmbientCount,
   expectAmbientPockets,
-  planWoodridgeDenverByKeyboard,
   recordRequests,
 } from "./support/ambient";
 
@@ -20,35 +19,20 @@ test("Flow 6 step 3: the idle map shows still micro-trips and three to seven wea
   await expectAmbientPockets(page, { min: 3, max: 7 });
 });
 
-test(
-  "Flow 2 step 13: no weather pocket shows once the Trip plan's Heatmap has loaded",
-  { tag: "@cross-browser" },
-  async ({ page }) => {
-    await openApp(page);
-    await expectAmbientPockets(page, { min: 3, max: 7 });
-
-    const heatmap = page.waitForResponse(
-      (response) => response.url().includes("/api/heatmap/") && response.ok(),
-    );
-    await planWoodridgeDenverByKeyboard(page);
-    await heatmap;
-    await expectAmbientPockets(page, { min: 0, max: 0 });
-  },
-);
-
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("the idle map drives up to twelve micro-trips through three to seven pockets, with no weather request", async ({
+  // Flow 6 step 4. The pockets keep clear of the landing hero's text, so as few as two fit.
+  test("Flow 6 step 4: the landing drives up to twelve micro-trips through two to seven drifting pockets, with no weather request", async ({
     page,
   }) => {
     const requests = recordRequests(page);
-    await openApp(page);
+    await openApp(page, { enter: "landing" });
     const map = ambientMap(page);
     await expect(map).toHaveAttribute("data-ambient-motion", "moving");
     await expect(map).toHaveAttribute("data-ambient-trucks", "on");
     await expectAmbientCount(page, { min: 1, max: 12 });
-    await expectAmbientPockets(page, { min: 3, max: 7 });
+    await expectAmbientPockets(page, { min: 2, max: 7 });
     expect(requests.unexpected()).toEqual([]);
   });
 

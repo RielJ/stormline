@@ -1,13 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { RISK_STYLES } from "@/features/risk/risk-style";
-import {
-  levelMilesRow,
-  openApp,
-  planWoodridgeDenver,
-  routeDetail,
-  routeSwitcher,
-} from "./support/app";
+import { levelMilesRow, openWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
 
 /** A full-HD window, as in route-colours.spec.ts, which checks the same plan on the map. */
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -15,8 +9,7 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 test("E2E 1: the Woodridge → Denver preset draws 3 Routes and the Recommended route in the Route decision card", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
 
   // Three Route tabs in the Route decision card, best first; each panel shows its Level miles
   // and a comparative reason.

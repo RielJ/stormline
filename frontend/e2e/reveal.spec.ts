@@ -4,7 +4,7 @@ import { RISK_STYLES } from "@/features/risk/risk-style";
 import type { PlanResponse } from "@/shared/api/types";
 
 import { expectAmbientPockets } from "./support/ambient";
-import { gotoWoodridgeDenver, openApp, routeSwitcher, tripEditor } from "./support/app";
+import { gotoWoodridgeDenver, openApp, routeSwitcher, tripEditor, formButton } from "./support/app";
 import { expectColorAt, pointOnRouteOnly, projector } from "./support/map";
 import { clickableCheckpoints, projectorFromPins, showAllCheckpoints } from "./support/routes";
 
@@ -46,20 +46,13 @@ function main(page: Page) {
 }
 
 /**
- * Opens the app past the landing by keyboard: Plan a Trip, then the editor's Map mode. The
- * keyboard, because Playwright WebKit on macOS sends mouse clicks to the wrong place.
+ * Opens the app past the landing by keyboard: "Fill in the form instead". The keyboard,
+ * because Playwright WebKit on macOS sends mouse clicks to the wrong place.
  */
 async function openEditor(page: Page): Promise<void> {
   await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
-  const editor = tripEditor(page);
-  await expect(editor).toBeVisible();
-  const map = editor
-    .getByRole("group", { name: "Editor mode" })
-    .getByRole("button", { name: "Map", exact: true });
-  if ((await map.getAttribute("aria-pressed")) !== "true") await map.press("Enter");
-  await expect(map).toHaveAttribute("aria-pressed", "true");
-  await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveCount(0);
+  await formButton(page).press("Enter");
+  await expect(tripEditor(page)).toBeVisible();
 }
 
 /** Opens the Woodridge → Denver shared link, which plans that Trip. */
@@ -77,38 +70,42 @@ function surfaces(page: Page) {
 }
 
 test.describe("Trip plan reveal", () => {
-  test("Flow 2 step 13 the Heatmap starts after the Trip plan, the pockets leave, and scrubbing makes no request", async ({
-    page,
-  }) => {
-    const events: string[] = [];
-    page.on("response", (r) => {
-      if (isPlan(r.url())) events.push("plan response");
-    });
-    page.on("request", (r) => {
-      if (isHeatmap(r.url())) events.push("heatmap request");
-    });
-    await openEditor(page);
-    const heatmap = page.waitForResponse((r) => isHeatmap(r.url()) && r.ok());
-    await pressWoodridgeDenver(page);
-    await heatmap;
-    expect(events).toEqual(["plan response", "heatmap request"]);
-    await expect(routeSwitcher(page)).toHaveCount(3);
-    // 08's decorative weather pockets are gone beside a Trip plan.
-    await expectAmbientPockets(page, { min: 0, max: 0 });
+  test(
+    "Flow 2 step 13 the Heatmap starts after the Trip plan, the pockets leave, and scrubbing makes no request",
+    { tag: "@cross-browser" },
+    async ({ page }) => {
+      const events: string[] = [];
+      page.on("response", (r) => {
+        if (isPlan(r.url())) events.push("plan response");
+      });
+      page.on("request", (r) => {
+        if (isHeatmap(r.url())) events.push("heatmap request");
+      });
+      await openEditor(page);
+      // 08's decorative weather pockets drift beside the editor until a Trip plan arrives.
+      await expectAmbientPockets(page, { min: 1, max: 7 });
+      const heatmap = page.waitForResponse((r) => isHeatmap(r.url()) && r.ok());
+      await pressWoodridgeDenver(page);
+      await heatmap;
+      expect(events).toEqual(["plan response", "heatmap request"]);
+      await expect(routeSwitcher(page)).toHaveCount(3);
+      // 08's decorative weather pockets are gone beside a Trip plan.
+      await expectAmbientPockets(page, { min: 0, max: 0 });
 
-    // Scrub the Slider: the Heatmap is preloaded, so nothing is requested.
-    const requests: string[] = [];
-    page.on("request", (r) => {
-      if (new URL(r.url()).pathname.startsWith("/api/")) requests.push(r.url());
-    });
-    const thumb = page.getByRole("slider", { name: "Hours after departure" });
-    await expect(thumb).toHaveAttribute("aria-valuenow", "0");
-    await thumb.focus();
-    for (let i = 0; i < 6; i++) await thumb.press("ArrowRight");
-    await expect(thumb).not.toHaveAttribute("aria-valuenow", "0");
-    await thumb.press("End");
-    expect(requests).toEqual([]);
-  });
+      // Scrub the Slider: the Heatmap is preloaded, so nothing is requested.
+      const requests: string[] = [];
+      page.on("request", (r) => {
+        if (new URL(r.url()).pathname.startsWith("/api/")) requests.push(r.url());
+      });
+      const thumb = page.getByRole("slider", { name: "Hours after departure" });
+      await expect(thumb).toHaveAttribute("aria-valuenow", "0");
+      await thumb.focus();
+      for (let i = 0; i < 6; i++) await thumb.press("ArrowRight");
+      await expect(thumb).not.toHaveAttribute("aria-valuenow", "0");
+      await thumb.press("End");
+      expect(requests).toEqual([]);
+    },
+  );
 
   test("the surfaces, the Stormline mark and Share Trip appear only once the reveal is done", async ({
     page,
@@ -229,43 +226,6 @@ test.describe("Trip plan reveal on a wide map", () => {
     { tag: "@cross-browser" },
     ({ page }) => expectRevealEndState(page),
   );
-
-  test("Flow 6 step 1 and step 2 an all-Unknown Trip plan has no Low Checkpoint and leads with the fastest Route", async ({
-    page,
-  }) => {
-    const sent: { plan?: PlanResponse } = {};
-    await page.route("**/api/plan", async (route) => {
-      const response = await route.fetch();
-      const plan: PlanResponse = await response.json();
-      const allUnknown: PlanResponse = {
-        ...plan,
-        routes: plan.routes.map((r) => ({
-          ...r,
-          checkpoints: r.checkpoints.map((cp) => ({ ...cp, risk_level: "unknown" as const })),
-        })),
-      };
-      sent.plan = allUnknown;
-      await route.fulfill({ response, json: allUnknown });
-    });
-    await openEditor(page);
-    await pressWoodridgeDenver(page);
-    await expect(main(page)).toHaveAttribute("data-reveal-phase", "done");
-    const plan = sent.plan;
-    if (!plan) throw new Error("The all-Unknown Trip plan was not sent");
-
-    // Step 2: the fastest Route leads, labelled as such; nothing is "Recommended".
-    const right = recommendation(page);
-    await expect(right).toContainText("Fastest route · weather unavailable");
-    await expect(right.getByRole("heading", { name: /^Take Route/ })).toHaveCount(0);
-    await expect(right.getByText("Recommended", { exact: true })).toHaveCount(0);
-
-    // Every Checkpoint is drawn Unknown, never Low.
-    expect(RISK_STYLES.unknown.color).not.toEqual(RISK_STYLES.low.color);
-    expect(plan.routes.every((r) => r.checkpoints.every((cp) => cp.risk_level === "unknown"))).toBe(
-      true,
-    );
-    await expectSelectedCheckpointColours(page, plan);
-  });
 });
 
 test.describe("Trip plan reveal with motion", () => {

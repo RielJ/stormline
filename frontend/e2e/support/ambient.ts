@@ -1,8 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { gotoWoodridgeDenver, nextPlan } from "./app";
-import type { PlanResponse } from "@/shared/api/types";
-
 /**
  * The map container, which carries the ambient layer's state for tests:
  * - `data-ambient-trucks="on"` while any micro-trip shows,
@@ -55,15 +52,4 @@ export function recordRequests(page: Page): { unexpected(): string[] } {
       });
     },
   };
-}
-
-/**
- * `planWoodridgeDenver` driven by the keyboard: Cancel the on-load editor, then the
- * Woodridge → Denver Demo preset, each pressed with Enter. The @cross-browser tests use
- * it because Playwright's WebKit on macOS 26 delivers mouse clicks to wrong coordinates.
- */
-export async function planWoodridgeDenverByKeyboard(page: Page): Promise<PlanResponse> {
-  const plan = nextPlan(page);
-  await gotoWoodridgeDenver(page);
-  return plan;
 }

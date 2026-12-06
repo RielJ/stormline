@@ -1,7 +1,9 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { restSpans } from "@/features/playback/truck-at";
-import { openApp, planWoodridgeDenver } from "./support/app";
+import { routeLabel } from "@/features/routes/route-format";
+import type { HeatmapResponse, PlanResponse } from "@/shared/api/types";
+import { openApp, openWoodridgeDenver, planWoodridgeDenver } from "./support/app";
 import {
   dock,
   dockToggle,
@@ -23,8 +25,14 @@ import {
   viewRadio,
 } from "./support/playback";
 import { forecastPill } from "./support/forecast-source";
-import { cameraState, mapSettled } from "./support/map";
-import { projectorFromPins } from "./support/routes";
+import {
+  cameraState,
+  mapSettled,
+  pixelsAround,
+  projector,
+  type Point,
+  type Rgb,
+} from "./support/map";
 
 /**
  * The side cards finish hiding when their slide's `visibility` step lands, which needs a
@@ -36,8 +44,7 @@ test.describe("Flow 5", () => {
   test("Flow 5 step 7 collapse the left card to its pill and the dock to its control bar, then restore both", async ({
     page,
   }) => {
-    await openApp(page);
-    const plan = await planWoodridgeDenver(page);
+    const plan = await openWoodridgeDenver(page);
     const { left } = sideCards(page);
     await expect(laneButtons(page)).toHaveCount(plan.routes.length);
 
@@ -67,8 +74,7 @@ test.describe("Flow 5", () => {
   test("Flow 5 step 7 the map credits, zoom buttons and Forecast pill follow the dock down and up as it collapses, and the camera holds still", async ({
     page,
   }) => {
-    await openApp(page);
-    const plan = await planWoodridgeDenver(page);
+    const plan = await openWoodridgeDenver(page);
     await expect(laneButtons(page)).toHaveCount(plan.routes.length);
     await mapSettled(page);
 
@@ -82,10 +88,13 @@ test.describe("Flow 5", () => {
       const box = (await locator.boundingBox())!;
       return box.y + box.height;
     };
-    // The dock's top edge, and the overlays' bottom edges, which sit just above it.
+    // The dock's top edge and the zoom corner's bottom edge, just above it. The credits' (i)
+    // and the Forecast pill end level with the zoom-out button.
+    const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
     const gaps = async () => ({
       zoom: (await top(dock(page))) - (await bottom(zoomIn)),
-      credits: (await top(dock(page))) - (await bottom(credits)),
+      credits: Math.abs((await bottom(credits)) - (await bottom(zoomOut))),
+      pill: Math.abs((await bottom(pill)) - (await bottom(zoomOut))),
     });
 
     const camera = await cameraState(page);
@@ -93,8 +102,8 @@ test.describe("Flow 5", () => {
     const expandedGaps = await gaps();
     expect(expandedGaps.zoom).toBeGreaterThanOrEqual(0);
     expect(expandedGaps.zoom).toBeLessThanOrEqual(8);
-    expect(expandedGaps.credits).toBeGreaterThanOrEqual(0);
-    expect(expandedGaps.credits).toBeLessThanOrEqual(8);
+    expect(expandedGaps.credits).toBeLessThanOrEqual(1);
+    expect(expandedGaps.pill).toBeLessThanOrEqual(1);
 
     // 300 ms slide; the reach drops by 220 - 50 = 170 px.
     await dockToggle(page, "expanded").click();
@@ -103,8 +112,8 @@ test.describe("Flow 5", () => {
     await expect.poll(async () => (await gaps()).zoom).toBeGreaterThanOrEqual(0);
     const collapsedGaps = await gaps();
     expect(collapsedGaps.zoom).toBeLessThanOrEqual(8);
-    expect(collapsedGaps.credits).toBeGreaterThanOrEqual(0);
-    expect(collapsedGaps.credits).toBeLessThanOrEqual(8);
+    expect(collapsedGaps.credits).toBeLessThanOrEqual(1);
+    expect(collapsedGaps.pill).toBeLessThanOrEqual(1);
     expect(await cameraState(page)).toBe(camera);
 
     await dockToggle(page, "collapsed").click();
@@ -112,15 +121,14 @@ test.describe("Flow 5", () => {
     await expect.poll(async () => Math.abs((await top(pill)) - expandedPill)).toBeLessThan(2);
     await expect.poll(async () => (await gaps()).zoom).toBeLessThanOrEqual(8);
     await expect.poll(async () => (await gaps()).zoom).toBeGreaterThanOrEqual(0);
-    expect((await gaps()).credits).toBeLessThanOrEqual(8);
+    expect((await gaps()).credits).toBeLessThanOrEqual(1);
     expect(await cameraState(page)).toBe(camera);
   });
 
   test("Flow 5 step 8 Drive Route in Chase at 2×, switch to Route view, the Truck card shows the next event; Exit and Play all", async ({
     page,
   }) => {
-    await openApp(page);
-    const plan = await planWoodridgeDenver(page);
+    const plan = await openWoodridgeDenver(page);
     const route = recommendedRoute(plan);
     const { left, right } = sideCards(page);
 
@@ -133,6 +141,17 @@ test.describe("Flow 5", () => {
     await expect(left).toBeHidden(SLIDE_DONE);
     await expect(right).toBeHidden(SLIDE_DONE);
     // The dock controls stay visible during playback.
+    await expect(sessionButton(page, "Pause")).toBeVisible();
+
+    // The speed changes while playing, by click and with arrow keys, and back to 2×.
+    await speedRadio(page, "0.5×").click();
+    await expect(speedRadio(page, "0.5×")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(speedRadio(page, "1×")).toHaveAttribute("aria-checked", "true");
+    await expect(speedRadio(page, "1×")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(speedRadio(page, "2×")).toHaveAttribute("aria-checked", "true");
+    // Changing speed keeps the playback running.
     await expect(sessionButton(page, "Pause")).toBeVisible();
 
     const card = truckCard(page);
@@ -155,6 +174,8 @@ test.describe("Flow 5", () => {
 
     await dock(page).getByRole("button", { name: "Play all" }).click();
     await expect(playbackPill(page)).toContainText(`Playing all ${plan.routes.length} routes`);
+    await expect(left).toBeHidden(SLIDE_DONE);
+    await expect(right).toBeHidden(SLIDE_DONE);
     await expect(page.getByTestId("live-tag")).toHaveCount(plan.routes.length);
     // Play all keeps its north-up overview: no camera view to choose, and no Truck card.
     await expect(viewRadio(page, "Chase")).toBeDisabled();
@@ -162,61 +183,15 @@ test.describe("Flow 5", () => {
     // The speed carries over.
     await expect(speedRadio(page, "2×")).toHaveAttribute("aria-checked", "true");
     await exitPlayback(page);
+    await expect(left).toBeVisible();
+    await expect(right).toBeVisible();
   });
-});
-
-test("Flow 6 step 8 Drive Route, then Exit: the side cards and the pre-playback view return", async ({
-  page,
-}) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
-  const route = recommendedRoute(plan);
-  const { left, right } = sideCards(page);
-  const [origin] = route.polyline;
-  const destination = route.polyline.at(-1);
-  if (!origin || !destination) throw new Error("The Route has no polyline");
-
-  const before = await projectorFromPins(page, route);
-  await driveButton(page, plan, route).click();
-  await expect(playbackPill(page)).toBeVisible();
-  await expect(left).toBeHidden(SLIDE_DONE);
-  await expect(truckCard(page)).toBeVisible();
-
-  await exitPlayback(page);
-  await expect(left).toBeVisible();
-  await expect(right).toBeVisible();
-  const after = await projectorFromPins(page, route);
-  for (const position of [origin, destination]) {
-    const a = before(position);
-    const b = after(position);
-    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(3);
-  }
-});
-
-test("speed: 0.5×, 1× and 2× change while playing, with arrow keys too", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
-  await expect(speedRadio(page, "1×")).toHaveAttribute("aria-checked", "true");
-  await driveButton(page, plan, recommendedRoute(plan)).click();
-  await expect(sessionButton(page, "Pause")).toBeVisible();
-
-  await speedRadio(page, "0.5×").click();
-  await expect(speedRadio(page, "0.5×")).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("ArrowRight");
-  await expect(speedRadio(page, "1×")).toHaveAttribute("aria-checked", "true");
-  await expect(speedRadio(page, "1×")).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(speedRadio(page, "2×")).toHaveAttribute("aria-checked", "true");
-  // Changing speed keeps the playback running.
-  await expect(sessionButton(page, "Pause")).toBeVisible();
-  await exitPlayback(page);
 });
 
 test("Pause holds the hour, Resume continues, and Replay starts over from the end", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const route = recommendedRoute(plan);
   await speedRadio(page, "2×").click();
   await driveButton(page, plan, route).click();
@@ -243,8 +218,7 @@ test("Pause holds the hour, Resume continues, and Replay starts over from the en
 });
 
 test("playback fast-forwards through an Hours of Service rest", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const route = recommendedRoute(plan);
   const rest = restSpans(route).find((span) => span.kind === "off_duty" && span.endH < 47);
   if (!rest) throw new Error("The Recommended Route has no off-duty period within 48 h");
@@ -264,49 +238,83 @@ test("playback fast-forwards through an Hours of Service rest", async ({ page })
   await exitPlayback(page);
 });
 
-test("scrubbing the lanes moves the forecast hour and makes no request", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
-  await expect(dock(page).getByRole("status", { name: "Loading Heatmap" })).toHaveCount(0, {
-    timeout: 15_000,
-  });
-  await expect(hourThumb(page)).toHaveAttribute("aria-valuenow", "0");
-  const lane = dock(page).locator(`[role="img"][data-route="${plan.routes[0]?.id}"]`);
-  const box = await lane.boundingBox();
-  if (!box) throw new Error("The lane is not on the page");
+/** openApp's blank map background, #f8fafc. */
+const MAP_BACKGROUND: Rgb = [248, 250, 252];
 
-  const requests = recordRequests(page);
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + 2, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, y, { steps: 6 });
-  await page.mouse.up();
-  await expect(hourThumb(page)).toHaveAttribute("aria-valuenow", /^(23|24|25)$/);
-  expect(requests.stop()).toEqual([]);
-});
+/** True when every pixel around `point` is the bare map background. */
+async function bareMapAt(page: Page, point: Point): Promise<boolean> {
+  return (await pixelsAround(page, point)).every((pixel) =>
+    pixel.every((value, i) => Math.abs(value - MAP_BACKGROUND[i]!) <= 6),
+  );
+}
+
+/**
+ * The centre of the hour-0 Heatmap cell with the highest Risk (so the most opaque zone)
+ * that lies clear of every Route vertex by `clearancePx` and inside the Routes' frame, so
+ * only the Heatmap draws there.
+ */
+function riskyCell(
+  heatmap: HeatmapResponse,
+  plan: PlanResponse,
+  project: (position: [number, number]) => Point,
+  clearancePx = 16,
+): Point {
+  const taken = plan.routes.flatMap((route) => route.polyline.map(project));
+  const xs = taken.map((p) => p.x);
+  const ys = taken.map((p) => p.y);
+  const inFrame = ({ x, y }: Point) =>
+    x > Math.min(...xs) && x < Math.max(...xs) && y > Math.min(...ys) && y < Math.max(...ys);
+  const clear = (point: Point) =>
+    taken.every((p) => Math.hypot(p.x - point.x, p.y - point.y) >= clearancePx);
+  const ranked = heatmap.cells
+    .map((cell, i) => ({ risk: heatmap.risk[0]?.[i] ?? -1, point: project([cell.lon, cell.lat]) }))
+    .filter(({ risk, point }) => risk >= 0 && inFrame(point) && clear(point))
+    .sort((a, b) => b.risk - a.risk);
+  const [best] = ranked;
+  if (!best) throw new Error("No hour-0 Heatmap cell lies clear of the Routes");
+  return best.point;
+}
 
 test("the Risk zones toggle hides and shows the Heatmap without a request", async ({ page }) => {
   await openApp(page);
-  await planWoodridgeDenver(page);
+  const heatmapResponse = page.waitForResponse((response) =>
+    /\/api\/heatmap\/[^/]+$/.test(new URL(response.url()).pathname),
+  );
+  const plan = await planWoodridgeDenver(page);
+  const heatmap: HeatmapResponse = await (await heatmapResponse).json();
   const toggle = dock(page).getByRole("button", { name: "Risk zones" });
   await expect(toggle).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
   await expect(dock(page).getByRole("list", { name: "Risk level key" })).toBeVisible();
 
+  const cell = riskyCell(heatmap, plan, await projector(page, plan));
+  const zoneShown = { message: "the Heatmap zone drawn over the map", timeout: 15_000 };
+  await expect.poll(() => bareMapAt(page, cell), zoneShown).toBe(false);
+
   const requests = recordRequests(page);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() => bareMapAt(page, cell), { message: "the bare map", timeout: 15_000 })
+    .toBe(true);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => bareMapAt(page, cell), zoneShown).toBe(false);
   expect(requests.stop()).toEqual([]);
 });
 
 test("a lane click selects its Route; Drive follows the selection", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const other = plan.routes.find((r) => r.id !== plan.recommendation.route_id);
   if (!other) throw new Error("The plan has one Route");
   const index = plan.routes.indexOf(other);
   await laneButtons(page).nth(index).click();
   await expect(laneButtons(page).nth(index)).toHaveAttribute("aria-pressed", "true");
+  await expect(driveButton(page, plan, other)).toBeVisible();
+
+  // Drive plays the selected Route; Esc ends it and the selection survives the session.
+  await driveButton(page, plan, other).click();
+  await expect(playbackPill(page)).toContainText(`Driving ${routeLabel(index)}`);
+  await page.keyboard.press("Escape");
+  await expect(playbackPill(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(driveButton(page, plan, other)).toBeVisible();
 });

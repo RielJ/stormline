@@ -1,13 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { editTrip, nextPlan, openApp, planWoodridgeDenver, tripEditor } from "./support/app";
-
-/** Edit Trip with Trip details open: the Hours of Service values are there. */
-async function editTripDetails(page: Page) {
-  const editor = await editTrip(page);
-  await editor.getByRole("button", { name: "Trip details" }).click();
-  return editor;
-}
+import { editTrip, nextPlan, openWoodridgeDenver, tripEditor } from "./support/app";
 
 /** Enter only commits a value; Re-plan Trip plans it and closes the editor. */
 async function replan(page: Page) {
@@ -19,30 +12,29 @@ async function replan(page: Page) {
 test("hours already driven bring the first Break forward and stay in the link", async ({
   page,
 }) => {
-  await openApp(page);
-  const rested = await planWoodridgeDenver(page);
+  const rested = await openWoodridgeDenver(page);
   const restedBreak = rested.routes[0]?.rest_stops[0];
   expect(restedBreak?.kind).toBe("break");
 
-  let editor = await editTripDetails(page);
+  let editor = await editTrip(page);
   // Nothing driven yet, so there is no Break to count from.
-  await expect(editor.getByLabel("Since last Break")).toBeDisabled();
+  await expect(editor.getByLabel("Driven since the last Break")).toBeDisabled();
 
-  const driven = editor.getByLabel("Driven this shift");
+  const driven = editor.getByLabel("Driven so far this shift");
   let plan = nextPlan(page, (r) => r.hos_driven_h === 7);
   await driven.fill("7");
   await driven.press("Enter");
   await replan(page);
   await plan;
 
-  editor = await editTripDetails(page);
-  const since = editor.getByLabel("Since last Break");
+  editor = await editTrip(page);
+  const since = editor.getByLabel("Driven since the last Break");
   plan = nextPlan(page, (r) => r.hos_since_break_h === 7);
   await since.fill("7");
   await since.press("Enter");
   // The Hours of Service values say what they mean for the first shift.
   await expect(
-    editor.getByText("Break in 1 h, Off-duty period in 4 h.", { exact: false }),
+    editor.getByText("First Break in 1 h, first Off-duty period in 4 h.", { exact: false }),
   ).toBeVisible();
   await replan(page);
   const tired = await plan;

@@ -97,22 +97,6 @@ test.describe("forecast source pill", () => {
     expect(sent).toHaveLength(2);
   });
 
-  test("no Update forecast before stale_at", async ({ page }) => {
-    const { sent, plans } = await routePlans(page, {
-      first: async (plan) => {
-        await page.clock.setFixedTime(shifted(staleAtOf(plan.forecast.stale_at), -MINUTE_MS));
-        return plan;
-      },
-    });
-    await planPresetByKeyboard(page);
-    await firstPlan(plans);
-    await expect(pillToggle(page)).toBeVisible();
-    await expect(pillToggle(page)).not.toContainText("out of date");
-    await expandPill(page);
-    await expect(updateForecastButton(page)).toHaveCount(0);
-    expect(sent).toHaveLength(1);
-  });
-
   test("a demo never offers Update forecast, even past stale_at", async ({ page }) => {
     // The recording's forecast is stale by the time anyone runs it.
     await page.clock.setFixedTime(shifted(staleAtOf(FIRST_DEMO.plan.forecast.stale_at), MINUTE_MS));

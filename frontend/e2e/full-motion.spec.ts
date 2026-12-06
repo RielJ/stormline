@@ -3,8 +3,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { RISK_STYLES } from "@/features/risk/risk-style";
 import type { PlanResponse } from "@/shared/api/types";
 
-import { ambientMap, expectAmbientCount, expectAmbientPockets } from "./support/ambient";
-import { gotoWoodridgeDenver, openApp, placeField, routeSwitcher, tripEditor } from "./support/app";
+import { ambientMap } from "./support/ambient";
+import {
+  gotoWoodridgeDenver,
+  openApp,
+  placeField,
+  routeSwitcher,
+  tripEditor,
+  heroPlanButton,
+} from "./support/app";
 import { expectColorAt, pointOnRouteOnly } from "./support/map";
 import {
   driveButton,
@@ -23,7 +30,7 @@ import {
 } from "./support/routes";
 
 /**
- * Flow 6 steps 4 to 8: the one full-motion smoke test. It runs in Chromium only (no
+ * Flow 6 steps 5 to 8 (step 4 is in ambient-trucks.spec.ts): the one full-motion smoke test. It runs in Chromium only (no
  * @cross-browser tag) with reduced motion off, and it acts while motion is still running.
  * Every wait is for a final-state locator; nothing waits for animation time.
  */
@@ -86,22 +93,9 @@ function surfaces(page: Page) {
   };
 }
 
-test("Flow 6 step 4: with motion on, the landing's micro-trips move and its pockets drift", async ({
-  page,
-}) => {
+test("Flow 6 step 5: the command bar takes text while the camera still moves", async ({ page }) => {
   await openApp(page, { enter: "landing" });
-  const map = ambientMap(page);
-  await expect(map).toHaveAttribute("data-ambient-motion", "moving");
-  await expect(map).toHaveAttribute("data-ambient-trucks", "on");
-  await expectAmbientCount(page, { min: 1, max: 12 });
-  await expectAmbientPockets(page, { min: 2, max: 7 });
-});
-
-test("Flow 6 step 5: the Describe command bar takes text while the camera still moves", async ({
-  page,
-}) => {
-  await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await heroPlanButton(page).click();
   // No wait for the camera: type as soon as the command bar exists.
   const bar = tripEditor(page).getByRole("textbox", { name: "Describe your Trip" });
   const text = "Woodridge IL to Denver CO, 30 hours used";

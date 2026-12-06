@@ -102,12 +102,15 @@ export async function frames(page: Page, n: number): Promise<void> {
 }
 
 /**
- * Moves the slider to `hour` with the keyboard (Home, then ArrowRight): a scrub, which
- * pauses a running playback and fetches nothing.
+ * Moves the slider to `hour` with the keyboard (ArrowRight, Home, then ArrowRight): a scrub,
+ * which pauses a running playback and fetches nothing.
  */
 export async function scrubTo(page: Page, hour: number): Promise<void> {
   const thumb = hourThumb(page);
   await thumb.focus();
+  // Only a change of hour pauses a playing session. Home alone changes nothing during hour 0,
+  // so the playback could reach hour 1 before the first ArrowRight and land one hour late.
+  await thumb.press("ArrowRight");
   await thumb.press("Home");
   for (let h = 0; h < hour; h++) await thumb.press("ArrowRight");
   await expect(thumb).toHaveAttribute("aria-valuenow", String(hour));

@@ -137,7 +137,8 @@ test("Seam 3: when location search fails it says so and retries", async ({ page 
 });
 
 test("Seam 3: the waking-server state shows until GET /api/health answers", async ({ page }) => {
-  let failures = 2;
+  // One failure is enough to show the waking state and the retry; each retry waits 3 s.
+  let failures = 1;
   await page.route(
     (url) => url.pathname === "/api/health",
     (route) => {
@@ -152,8 +153,7 @@ test("Seam 3: the waking-server state shows until GET /api/health answers", asyn
 
   const waking = page.getByRole("status").filter({ hasText: "Waking the server…" });
   await expect(waking).toBeVisible();
-  // Two failures, retried 3 s apart.
-  await expect(waking).toBeHidden({ timeout: 12_000 });
+  await expect(waking).toBeHidden({ timeout: 9_000 });
   expect(failures).toBe(0);
   const plan = nextPlan(page);
   await gotoWoodridgeDenver(page);

@@ -1,30 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { recordRequests } from "./support/ambient";
-import { openApp, routeSwitcher, tripEditor } from "./support/app";
-import { FIRST_DEMO, nextDemoPlan, recordBackendRequests } from "./support/demo";
+import { openApp, tripEditor, formButton, heroPlanButton, placeField } from "./support/app";
 
 /** Every Risk level's name; the landing shows none of them as a label. */
 const RISK_NAMES = ["Low", "Moderate", "High", "Severe", "No Travel", "Unknown"];
-
-/** The keys of a normal Trip's POST /api/plan body: a demo adds nothing to it. */
-const TRIP_KEYS = [
-  "departure_local",
-  "destination",
-  "hos",
-  "hos_driven_h",
-  "hos_since_break_h",
-  "interval_mi",
-  "load_lb",
-  "origin",
-];
 
 function hero(page: Page) {
   return page.getByTestId("landing-hero");
 }
 
-function planATrip(page: Page) {
-  return page.getByRole("button", { name: "Plan a Trip", exact: true });
+/** The hero's Describe input, with Plan beside it. */
+function describeStart(page: Page) {
+  return hero(page).getByRole("form", { name: "Describe your Trip" });
 }
 
 function demoTrips(page: Page) {
@@ -75,7 +63,7 @@ test.describe("landing", () => {
     expect(requests.unexpected()).toEqual([]);
   });
 
-  test("Flow 1 step 2 the hero shows the mark, headline, explanation and two actions only", async ({
+  test("Flow 1 step 2 the hero shows the mark, headline, explanation, a Describe input and its actions only", async ({
     page,
   }) => {
     const requests = recordRequests(page);
@@ -89,7 +77,14 @@ test.describe("landing", () => {
     await expect(
       hero(page).getByText(/^Each Checkpoint is forecast for the hour the truck reaches it\./),
     ).toBeVisible();
-    await expect(hero(page).getByRole("button")).toHaveText(["Plan a Trip", "Demo Trips"]);
+    await expect(
+      describeStart(page).getByRole("textbox", { name: "Describe your Trip" }),
+    ).toBeVisible();
+    await expect(hero(page).getByRole("button")).toHaveText([
+      "Plan",
+      "Fill in the form instead",
+      "Demo Trips",
+    ]);
     // No top navigation, sign-up copy, route chips or forecast scrubber.
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(page.getByRole("slider")).toHaveCount(0);
@@ -98,27 +93,43 @@ test.describe("landing", () => {
     expect(requests.unexpected()).toEqual([]);
   });
 
-  test("Flow 1 step 3 Plan a Trip cuts to the Describe editor", async ({ page }) => {
+  test("Flow 1 step 3 Plan with no text cuts to the editor on its command bar", async ({
+    page,
+  }) => {
     const requests = recordRequests(page);
     await openLanding(page);
-    await planATrip(page).press("Enter");
+    await heroPlanButton(page).press("Enter");
 
     const editor = tripEditor(page);
     await expect(editor).toBeVisible();
-    await expect(
-      editor
-        .getByRole("group", { name: "Editor mode" })
-        .getByRole("button", { name: "Describe", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
     await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toBeFocused();
+    await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveValue("");
     await expect(hero(page)).toHaveCount(0);
     expect(requests.unexpected()).toEqual([]);
 
-    // Cancel goes back where Plan a Trip came from: the landing.
+    // Cancel goes back where Plan came from: the landing.
     await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
     await expect(editor).toBeHidden();
     await expect(hero(page)).toBeVisible();
     await expect(plannerCards(page)).toHaveCount(0);
+  });
+
+  test("Fill in the form instead opens the editor on Origin, and Cancel returns to the landing", async ({
+    page,
+  }) => {
+    const requests = recordRequests(page);
+    await openLanding(page);
+    await formButton(page).press("Enter");
+
+    const editor = tripEditor(page);
+    await expect(editor).toBeVisible();
+    await expect(placeField(page, "origin")).toBeFocused();
+    await expect(hero(page)).toHaveCount(0);
+    expect(requests.unexpected()).toEqual([]);
+
+    await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+    await expect(editor).toBeHidden();
+    await expect(hero(page)).toBeVisible();
   });
 
   test("Flow 1 step 9 Demo Trips lists the four presets without a request", async ({ page }) => {
@@ -137,30 +148,6 @@ test.describe("landing", () => {
     await expect(runDemoButtons(page)).toHaveCount(4);
     await expectNoWeatherData(page);
     expect(requests.unexpected()).toEqual([]);
-  });
-
-  test("Flow 1 step 11 Run demo replays the preset's recording, with no API call", async ({
-    page,
-  }) => {
-    await openLanding(page);
-    const backend = recordBackendRequests(page);
-    await demoTrips(page).press("Enter");
-    const planned = nextDemoPlan(page);
-    await runDemoButtons(page).first().press("Enter");
-    await planned;
-
-    await expect(chooser(page)).toHaveCount(0);
-    await expect(hero(page)).toHaveCount(0);
-    await expect(routeSwitcher(page)).toHaveCount(FIRST_DEMO.plan.routes.length);
-    await expect(routeSwitcher(page).first()).toHaveAccessibleName(/^Route A, /);
-    expect(backend).toEqual([]);
-    // The recorded request is the preset's Trip, with its recorded departure.
-    expect(Object.keys(FIRST_DEMO.request).toSorted()).toEqual(TRIP_KEYS);
-    expect(FIRST_DEMO.request).toMatchObject({
-      origin: { label: "Woodridge, IL" },
-      destination: { label: "Denver, CO" },
-      load_lb: 42_000,
-    });
   });
 
   test("the chooser moves with the arrow keys, closes on Escape and gives focus back", async ({
@@ -188,18 +175,22 @@ test.describe("landing", () => {
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("the actions stack with Plan a Trip first, and the chooser is a sheet", async ({
+    test("the hero spans the width, the Describe input comes first, and the chooser is a sheet", async ({
       page,
     }) => {
       await openLanding(page);
-      const plan = await planATrip(page).boundingBox();
+      const card = await hero(page).boundingBox();
+      const describe = await describeStart(page).boundingBox();
+      const form = await formButton(page).boundingBox();
       const demo = await demoTrips(page).boundingBox();
-      if (!plan || !demo) throw new Error("The hero actions have no box");
-      expect(plan.y + plan.height).toBeLessThanOrEqual(demo.y);
-      expect(Math.abs(plan.x - demo.x)).toBeLessThan(1);
-      // The hero spans the width with 16 px insets.
-      expect(plan.x).toBeCloseTo(16, 0);
-      expect(plan.x + plan.width).toBeCloseTo(390 - 16, 0);
+      if (!card || !describe || !form || !demo) throw new Error("The hero parts have no box");
+      // The hero spans the width with 12 px insets.
+      expect(card.x).toBeCloseTo(12, 0);
+      expect(card.x + card.width).toBeCloseTo(390 - 12, 0);
+      // The Describe input, then the two quiet actions side by side on one row.
+      expect(describe.y + describe.height).toBeLessThanOrEqual(form.y);
+      expect(Math.abs(form.y - demo.y)).toBeLessThan(2);
+      expect(form.x + form.width).toBeLessThan(demo.x);
 
       await demoTrips(page).click();
       const sheet = chooser(page);

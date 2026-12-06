@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { BLANK_STYLE, openApp, planWoodridgeDenver, tripEditor } from "./support/app";
+import { BLANK_STYLE, openApp, openWoodridgeDenver, tripEditor, formButton } from "./support/app";
 
 /**
  * The blank style plus one empty source carrying the live tiles' credit: the app adds only
@@ -67,8 +67,7 @@ async function tabTo(page: Page, matches: (f: Focus) => boolean, limit = 64): Pr
 test("Seam 4: Tab reaches the form, the lanes, the slider, the play buttons and the pill, each with a visible focus ring", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   // Playback waits for the first Heatmap frame; until then its buttons are disabled and skipped.
   await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled({ timeout: 15_000 });
   await page.locator("body").click({ position: { x: 1, y: 1 } });
@@ -120,8 +119,7 @@ test("Seam 4: Tab reaches the form, the lanes, the slider, the play buttons and 
 test("Seam 4: Risk levels read as text with an icon, and every data source is credited", async ({
   page,
 }) => {
-  await openApp(page, { style: CREDITED_STYLE });
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page, { style: CREDITED_STYLE });
 
   // The dock's key names every level next to its icon.
   const key = page.getByRole("list", { name: "Risk level key" });
@@ -131,17 +129,35 @@ test("Seam 4: Risk levels read as text with an icon, and every data source is cr
     await expect(item.locator("svg")).toHaveCount(1);
   }
 
+  // With a Trip plan, the credits fold into an (i) beside the zoom buttons and open on
+  // hover or keyboard focus; a click pins them open.
   const credits = page.locator(".maplibregl-ctrl-attrib");
-  for (const source of [
+  const info = credits.locator(".maplibregl-ctrl-attrib-button");
+  const sources = [
     "OpenStreetMap",
     "OpenFreeMap",
     "OpenMapTiles",
     "Open-Meteo",
     "CC-BY 4.0",
     "TomTom",
-  ]) {
+  ];
+  await expect(info).toBeVisible();
+  await expect(credits.getByRole("link", { name: /TomTom/ })).toBeHidden();
+  const infoBox = (await info.boundingBox())!;
+  const zoomBox = (await page.getByRole("button", { name: "Zoom in" }).boundingBox())!;
+  expect(infoBox.x + infoBox.width).toBeLessThanOrEqual(zoomBox.x);
+  await info.hover();
+  for (const source of sources) {
     await expect(credits.getByRole("link", { name: new RegExp(source) })).toBeVisible();
   }
+  await page.mouse.move(1, 1);
+  await expect(credits.getByRole("link", { name: /TomTom/ })).toBeHidden();
+  await info.focus();
+  await expect(credits.getByRole("link", { name: /TomTom/ })).toBeVisible();
+  await info.click();
+  await page.mouse.move(1, 1);
+  await info.blur();
+  await expect(credits.getByRole("link", { name: /TomTom/ })).toBeVisible();
   // Each source is credited once, not again by the app's own list.
   await expect(credits).toContainText(/OpenStreetMap/);
   expect((await credits.innerText()).match(/OpenStreetMap|OpenMapTiles/g)).toHaveLength(2);
@@ -171,7 +187,7 @@ test("with no Trip plan shown, only the map is credited, beside the zoom buttons
   await expectMapOnly();
 
   // Nor does the planner before a Trip is planned.
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await formButton(page).click();
   await expect(tripEditor(page)).toBeVisible();
   await expectMapOnly();
 });

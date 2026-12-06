@@ -3,35 +3,9 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import type { HeatmapResponse, LonLat, PlanResponse } from "@/shared/api/types";
 import { truckAt } from "@/features/playback/truck-at";
 import { openApp, planWoodridgeDenver } from "./support/app";
-import { projector, type Point } from "./support/map";
+import { pixelsAround, projector, type Point, type Rgb } from "./support/map";
 
 test.use({ reducedMotion: "no-preference" });
-
-type Rgb = [number, number, number];
-
-/** The page's colours in a 3×3 square around `point`. */
-async function pixelsAround(page: Page, point: Point): Promise<Rgb[]> {
-  const png = await page.screenshot({
-    clip: { x: Math.round(point.x) - 1, y: Math.round(point.y) - 1, width: 3, height: 3 },
-    animations: "allow",
-  });
-  return page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("No 2D canvas");
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, image.width, image.height);
-    const out: [number, number, number][] = [];
-    for (let i = 0; i < data.length; i += 4)
-      out.push([data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0]);
-    return out;
-  }, png.toString("base64"));
-}
 
 /** The centre of every Truck marker is its white arrowhead. */
 const isWhite = (pixel: Rgb) => pixel.every((value) => value >= 252);

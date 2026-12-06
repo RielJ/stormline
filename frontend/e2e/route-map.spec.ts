@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { RISK_STYLES } from "@/features/risk/risk-style";
 import { keyNodes } from "@/features/routes/key-nodes";
 import type { PlanResponse, PlanRoute } from "@/shared/api/types";
-import { openApp, planWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
+import { openWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
 import { expectColorAt, leaveMap, pointOnRouteOnly, projector } from "./support/map";
 import {
   checkpointCard,
@@ -40,8 +40,7 @@ function laneTrack(page: Page, routeId: string) {
 test("Flow 5 step 3: hovering an alternative line, tab and lane highlights it and shows its summary while the right card keeps its content and size", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const alt = alternative(plan);
   const letter = letterOf(plan, alt.id);
   const card = page.getByTestId("route-hover-card");
@@ -107,8 +106,7 @@ test("Flow 5 step 3: hovering an alternative line, tab and lane highlights it an
 test("Flow 5 step 5: zooming in until Show all Checkpoints appears, enabling it, opening a Checkpoint and stepping with Previous and Next", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const route = selected(plan);
   const count = route.checkpoints.length;
 
@@ -143,8 +141,7 @@ test("Flow 5 step 5: zooming in until Show all Checkpoints appears, enabling it,
 });
 
 test("Focus Route fits the camera to the selected Route", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const alt = alternative(plan);
   await routeSwitcher(page).nth(plan.routes.indexOf(alt)).click();
   await focusRouteButton(page).click();
@@ -176,8 +173,7 @@ test("Focus Route fits the camera to the selected Route", async ({ page }) => {
 test("clicking an alternative Route line selects it without moving the camera", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const alt = alternative(plan);
   const altTab = routeSwitcher(page).nth(plan.routes.indexOf(alt));
 
@@ -227,10 +223,16 @@ test("an Unknown Checkpoint shows as Unknown, never Low, on the map and in its c
     sent.plan = unknown;
     await route.fulfill({ response, json: unknown });
   });
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   const plan = sent.plan;
   if (!plan) throw new Error("The all-Unknown Trip plan was not sent");
+
+  // Flow 6 step 2: the fastest Route leads, labelled as such; nothing is "Recommended".
+  const right = page.getByRole("complementary", { name: "Recommended route" });
+  await expect(right).toContainText("Fastest route · weather unavailable");
+  await expect(right.getByRole("heading", { name: /^Take Route/ })).toHaveCount(0);
+  await expect(right.getByText("Recommended", { exact: true })).toHaveCount(0);
+
   const route = plan.routes[0];
   if (!route) throw new Error("The plan has no Route");
   await routeSwitcher(page).first().click();

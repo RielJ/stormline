@@ -3,8 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 import type { PlanRequest } from "@/shared/api/types";
 import { shareUrl } from "@/features/share-trip/share-url";
 import { recordRequests } from "./support/ambient";
-import { gotoWoodridgeDenver, nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
-import { nextDemoPlan } from "./support/demo";
+import {
+  gotoWoodridgeDenver,
+  nextPlan,
+  openApp,
+  routeSwitcher,
+  tripEditor,
+  heroPlanButton,
+} from "./support/app";
 
 function shareButton(page: Page) {
   return page.getByRole("button", { name: "Share Trip", exact: true, includeHidden: true });
@@ -27,10 +33,10 @@ async function planWoodridgeDenver(page: Page): Promise<PlanRequest> {
   return request.postDataJSON();
 }
 
-/** From the landing: Plan a Trip by keyboard, then wait for Describe. */
+/** From the landing: the hero's Plan by keyboard, opening the editor on its command bar. */
 async function planATrip(page: Page): Promise<void> {
   await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+  await heroPlanButton(page).press("Enter");
   await expect(tripEditor(page)).toBeVisible();
 }
 
@@ -80,7 +86,7 @@ test.describe("Share Trip", () => {
     expect(requests.unexpected()).toEqual([]);
   });
 
-  test("no Share Trip while editing, during a demo, or after a failure", async ({ page }) => {
+  test("no Share Trip while editing or after a failure", async ({ page }) => {
     await planATrip(page);
     // Editing an empty Trip: nothing to share.
     await expect(shareButton(page)).toHaveCount(0);
@@ -112,21 +118,5 @@ test.describe("Share Trip", () => {
     await editor.getByRole("button", { name: "Re-plan Trip", exact: true }).press("Enter");
     await expect(page.getByTestId("plan-error")).toBeVisible();
     await expect(shareButton(page)).toHaveCount(0);
-  });
-
-  test("a demo has no Share Trip", async ({ page }) => {
-    await openApp(page, { enter: "landing" });
-    await page.getByRole("button", { name: "Demo Trips", exact: true }).press("Enter");
-    const planned = nextDemoPlan(page);
-    await page
-      .getByRole("dialog", { name: "Demo Trips" })
-      .getByRole("button", { name: "Run demo" })
-      .first()
-      .press("Enter");
-    const plan = await planned;
-    await expect(routeSwitcher(page)).toHaveCount(plan.routes.length);
-    await expect(page.getByRole("status").filter({ hasText: "Demo Trip" })).toBeVisible();
-    await expect(shareButton(page)).toHaveCount(0);
-    await expect(page.getByText("Anyone with the link")).toHaveCount(0);
   });
 });

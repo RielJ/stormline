@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import type { Checkpoint, LonLat, PlanResponse } from "@/shared/api/types";
 import { cameraPads, fitPadding } from "@/shared/layout/layout-metrics";
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 export type Point = { x: number; y: number };
 
 /** Web Mercator in world units of 0..1, y down. */
@@ -171,7 +171,7 @@ export function pointOnRouteOnly(
 }
 
 /** The colours of a small square of the page around `point`, decoded in the page. */
-async function pixelsAround(page: Page, point: Point, radius = 1): Promise<Rgb[]> {
+export async function pixelsAround(page: Page, point: Point, radius = 1): Promise<Rgb[]> {
   const size = radius * 2 + 1;
   const png = await page.screenshot({
     clip: {

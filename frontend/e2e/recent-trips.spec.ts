@@ -8,11 +8,13 @@ import {
   editTrip,
   nextPlan,
   openApp,
+  openWoodridgeDenver,
   placeField,
   planWoodridgeDenver,
   routeSwitcher,
   tripEditor,
   WOODRIDGE_DENVER_PATH,
+  formButton,
 } from "./support/app";
 import { forecastPill, updateForecastButton } from "./support/forecast-source";
 
@@ -84,9 +86,9 @@ async function openRecentTrips(page: Page) {
   return page.locator("[data-slot=popover-content]").getByRole("region", { name: "Recent trips" });
 }
 
-/** From the landing: Plan a Trip, then the editor's Recent trips. */
+/** From the landing: the editor's form, then its Recent trips. */
 async function recentTripsFromLanding(page: Page) {
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await formButton(page).click();
   await expect(tripEditor(page)).toBeVisible();
   return openRecentTrips(page);
 }
@@ -117,7 +119,7 @@ test("a planned Trip comes back from Recent trips after a reload", async ({ page
   expect(requests.count).toBe(0);
 
   // The same request replays the Recorded Trip this browser saved: no plan or Heatmap call.
-  await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
+  await tripEditor(page).getByRole("button", { name: "Plan Trip", exact: true }).click();
   await expect(routeSwitcher(page)).toHaveCount(3);
   await expect(page.getByText("Heatmap unavailable")).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get("load")).toBe("42000");
@@ -149,7 +151,7 @@ test("a Recent trip keeps its past Departure time and plans as a Replay", async 
 
   // The same request replays this browser's recording of it: still past weather, no call.
   const requests = countPlanRequests(page);
-  await tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true }).click();
+  await tripEditor(page).getByRole("button", { name: "Plan Trip", exact: true }).click();
   await expect(routeSwitcher(page)).toHaveCount(3);
   expect(requests.count).toBe(0);
   const pill = forecastPill(page);
@@ -160,8 +162,7 @@ test("a Recent trip keeps its past Departure time and plans as a Replay", async 
 test("a failed Trip is kept as Failed, newest first, and Remove drops only that entry", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await page.route("**/api/plan", (route) =>
     route.fulfill({
       status: 502,
@@ -200,8 +201,7 @@ test("a failed Trip is kept as Failed, newest first, and Remove drops only that 
 test("removing a Recent trip deletes the Trip plan this browser recorded for it", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await recordedWithHeatmap(page);
   expect((await recordingCounts(page)).total).toBe(1);
 
@@ -229,8 +229,7 @@ test("a Trip left before its plan arrives is kept as Not finished", async ({ pag
 });
 
 test("Clear empties Recent trips", async ({ page }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await page.goto("/");
 
   const recent = await recentTripsFromLanding(page);
@@ -238,7 +237,7 @@ test("Clear empties Recent trips", async ({ page }) => {
   await recent.getByRole("button", { name: "Clear" }).click();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
   await page.goto("/");
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await formButton(page).click();
   await tripEditor(page).getByRole("button", { name: "Recent trips" }).click();
   await expect(page.locator("[data-slot=popover-content]")).toContainText("No recent trips yet");
 });
@@ -246,8 +245,7 @@ test("Clear empties Recent trips", async ({ page }) => {
 test("after planning, the editor's Recent trips fills the draft with an earlier Trip", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   const minneapolis = nextPlan(page, (r) => r.destination.label === "Minneapolis, MN");
   await page.goto(minneapolisPath());
   await minneapolis;

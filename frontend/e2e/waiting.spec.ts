@@ -10,8 +10,8 @@ import {
   searchPlace,
   tripEditor,
   gotoWoodridgeDenver,
+  formButton,
 } from "./support/app";
-import { DEMO_REPLAY_FILES, FIRST_DEMO, recordReplayFetches } from "./support/demo";
 
 /** Places the search mock knows, by the text typed into a field. */
 const PLACES: Record<string, { label: string; lat: number; lon: number }> = {
@@ -49,20 +49,13 @@ async function choosePlace(page: Page, field: "origin" | "destination", typed: s
 }
 
 /**
- * Opens the app past the landing by keyboard: Plan a Trip, then the editor's Map mode. The
- * keyboard, because Playwright WebKit on macOS sends mouse clicks to the wrong place.
+ * Opens the app past the landing by keyboard: "Fill in the form instead". The keyboard,
+ * because Playwright WebKit on macOS sends mouse clicks to the wrong place.
  */
 async function openEditor(page: Page): Promise<void> {
   await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
-  const editor = tripEditor(page);
-  await expect(editor).toBeVisible();
-  const map = editor
-    .getByRole("group", { name: "Editor mode" })
-    .getByRole("button", { name: "Map", exact: true });
-  if ((await map.getAttribute("aria-pressed")) !== "true") await map.press("Enter");
-  await expect(map).toHaveAttribute("aria-pressed", "true");
-  await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveCount(0);
+  await formButton(page).press("Enter");
+  await expect(tripEditor(page)).toBeVisible();
 }
 
 /** Opens the Woodridge → Denver shared link, which plans that Trip. */
@@ -208,15 +201,13 @@ test.describe("Waiting card", () => {
     await expect(waitingCard(page)).toHaveCount(0);
     await expectNoPlanShown(page);
 
-    // Step 8: Retry, Edit Trip and Return to previous plan; Edit Trip opens Map mode with
-    // the Trip that failed, and Cancel comes back to the failure card.
+    // Step 8: Retry, Edit Trip and Return to previous plan; Edit Trip opens the form on
+    // Origin with the Trip that failed, and Cancel comes back to the failure card.
     await expect(failure.getByRole("button", { name: "Retry" })).toBeVisible();
     await expect(failure.getByRole("button", { name: "Return to previous plan" })).toBeVisible();
     await failure.getByRole("button", { name: "Edit Trip" }).press("Enter");
     await expect(editor).toBeVisible();
-    await expect(
-      editor.getByRole("group", { name: "Editor mode" }).getByRole("button", { name: "Map" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(placeField(page, "origin")).toBeFocused();
     await expect(placeField(page, "origin")).toHaveValue("Joliet, IL");
     await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
     await expect(editor).toBeHidden();
@@ -264,40 +255,6 @@ test.describe("Waiting card", () => {
     await expect(routeSwitcher(page)).toHaveCount(3);
   });
 
-  test("Run demo holds its recording behind the same Waiting card, with both endpoint pins and no Route", async ({
-    page,
-  }) => {
-    const replays = recordReplayFetches(page);
-    const { held, release } = gate();
-    await page.route(DEMO_REPLAY_FILES, async (route) => {
-      await held;
-      await route.continue();
-    });
-    await openApp(page, { enter: "landing" });
-    await page.getByRole("button", { name: "Demo Trips", exact: true }).press("Enter");
-    await page
-      .getByRole("dialog", { name: "Demo Trips" })
-      .getByRole("button", { name: "Run demo" })
-      .first()
-      .press("Enter");
-
-    await expect.poll(() => replays.length).toBe(1);
-    await expect(waitingCard(page)).toContainText("Preparing your Trip plan…");
-    await expect(revealPhase(page)).toHaveAttribute("data-reveal-phase", "waiting");
-    await expect(page.getByTestId("endpoint-pin-origin")).toBeVisible();
-    await expect(page.getByTestId("endpoint-pin-destination")).toBeVisible();
-    await expectNoPlanShown(page);
-    // The demo banner enters with the cards, not with the Waiting card.
-    await expect(
-      page.getByRole("status").filter({ hasText: "Demo Trip · Recorded forecast" }),
-    ).toHaveCount(0);
-
-    release();
-    await expect(routeSwitcher(page)).toHaveCount(FIRST_DEMO.plan.routes.length);
-    await expect(page.getByTestId("endpoint-pin-origin")).toHaveCount(0);
-    expect(replays).toHaveLength(1);
-  });
-
   test("the waking server shows in the same Waiting card until GET /api/health answers", async ({
     page,
   }) => {
@@ -319,6 +276,6 @@ test.describe("Waiting card", () => {
 
     release();
     await expect(card).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Plan a Trip", exact: true })).toBeVisible();
+    await expect(formButton(page)).toBeVisible();
   });
 });

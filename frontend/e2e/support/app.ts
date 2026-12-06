@@ -21,12 +21,12 @@ export const BLANK_STYLE = {
 
 /**
  * Where `openApp` leaves a page that shows the landing:
- * - `map` (default): presses Plan a Trip, then switches the Trip editor to Map mode, the
- *   state the older specs expect (they were written for an editor that opened on load).
- * - `describe`: presses Plan a Trip and stops there, on the Describe command bar.
+ * - `editor` (default): presses "Fill in the form instead", so the Trip editor is open with
+ *   focus on Origin, the state the older specs expect (they were written for an editor that
+ *   opened on load).
  * - `landing`: stays on the landing.
  */
-export type EnterApp = "map" | "describe" | "landing";
+export type EnterApp = "editor" | "landing";
 
 /**
  * Opens the app at the recorded time with a blank base map. The map tiles are the only
@@ -47,7 +47,7 @@ export async function openApp(
     style = BLANK_STYLE,
     path = "/",
     awake = true,
-    enter = "map",
+    enter = "editor",
   }: { style?: object; path?: string; awake?: boolean; enter?: EnterApp } = {},
 ): Promise<void> {
   await page.clock.setFixedTime(BROWSER_NOW);
@@ -61,33 +61,30 @@ export async function openApp(
   await healthy;
   if (enter === "landing" || !landingAtLoad(new URL(path, "http://e2e.test").search)) return;
   if (awake) {
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+    await formButton(page).click();
   } else {
     // The waking-server card still covers the hero, so open the editor with its `/`
-    // shortcut, which also leaves the landing (in Map mode, like Edit Trip).
+    // shortcut, which also leaves the landing.
     await page.keyboard.press("/");
   }
-  const editor = tripEditor(page);
-  await expect(editor).toBeVisible();
-  const mode = editor
-    .getByRole("group", { name: "Editor mode" })
-    .getByRole("button", { name: enter === "map" ? "Map" : "Describe", exact: true });
-  // Clicked only to switch: a click would also take focus from the command bar.
-  if ((await mode.getAttribute("aria-pressed")) === "true") return;
-  await mode.click();
-  await expect(mode).toHaveAttribute("aria-pressed", "true");
-  // With motion on, the old mode cross-fades out; wait until it has left so its controls
-  // (a second Cancel) are gone.
-  const left =
-    enter === "map"
-      ? editor.getByRole("textbox", { name: "Describe your Trip" })
-      : editor.getByRole("form", { name: "Trip inputs" });
-  await expect(left).toHaveCount(0);
+  await expect(tripEditor(page)).toBeVisible();
 }
 
-/** From the landing (a bare URL after a reload), presses Plan a Trip and waits for the editor. */
+/** The hero's "Fill in the form instead": the Trip editor with focus on Origin. */
+export function formButton(page: Page) {
+  return page.getByRole("button", { name: "Fill in the form instead", exact: true });
+}
+
+/** The hero's Plan: the Trip editor on its command bar, interpreting any text typed first. */
+export function heroPlanButton(page: Page) {
+  return page
+    .getByRole("form", { name: "Describe your Trip" })
+    .getByRole("button", { name: "Plan", exact: true });
+}
+
+/** From the landing (a bare URL after a reload), opens the editor's form and waits for it. */
 export async function enterPlanner(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+  await formButton(page).click();
   await expect(tripEditor(page)).toBeVisible();
 }
 
@@ -116,7 +113,7 @@ export function tripEditor(page: Page) {
 
 /**
  * Closes the open Trip editor with Cancel. Cancel goes back where the editor was opened
- * from: the Trip it edits, or the landing for an editor `openApp` opened with Plan a Trip.
+ * from: the Trip it edits, or the landing for an editor `openApp` opened from the hero.
  */
 export async function cancelEditor(page: Page): Promise<void> {
   const editor = tripEditor(page);
@@ -152,6 +149,20 @@ export async function gotoWoodridgeDenver(page: Page): Promise<void> {
 export async function planWoodridgeDenver(page: Page): Promise<PlanResponse> {
   const plan = nextPlan(page);
   await gotoWoodridgeDenver(page);
+  return plan;
+}
+
+/**
+ * `openApp` straight onto the Woodridge → Denver link, resolving with its Trip plan: one
+ * page load, where `openApp` then `planWoodridgeDenver` loads the landing and opens the
+ * editor only to leave both.
+ */
+export async function openWoodridgeDenver(
+  page: Page,
+  options: { style?: object } = {},
+): Promise<PlanResponse> {
+  const plan = nextPlan(page);
+  await openApp(page, { ...options, path: WOODRIDGE_DENVER_PATH });
   return plan;
 }
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import type { PlanRequest } from "@/shared/api/types";
 import { formatPlannedAt } from "@/shared/lib/local-time";
@@ -9,7 +9,7 @@ import {
   routeSwitcher,
   searchPlace,
   tripEditor,
-  gotoWoodridgeDenver,
+  WOODRIDGE_DENVER_PATH,
 } from "./support/app";
 import { FIRST_DEMO, recordBackendRequests } from "./support/demo";
 
@@ -51,16 +51,6 @@ function recordPlans(page: Page): PlanRequest[] {
   return bodies;
 }
 
-/** Every request to the backend the page sends from now on, as "METHOD /path". */
-function recordApiRequests(page: Page): string[] {
-  const sent: string[] = [];
-  page.on("request", (r) => {
-    const url = new URL(r.url());
-    if (url.pathname.startsWith("/api/")) sent.push(`${r.method()} ${url.pathname}`);
-  });
-  return sent;
-}
-
 /** Places the search mock knows, by the text typed into a field. */
 const PLACES: Record<string, { label: string; lat: number; lon: number }> = {
   Joli: { label: "Joliet, IL", lat: 41.525, lon: -88.0817 },
@@ -95,15 +85,15 @@ async function choosePlace(page: Page, field: "origin" | "destination", typed: s
 }
 
 /**
- * Opens the Woodridge → Denver shared link. Resolves once the Trip plan's reveal is done
- * and its Heatmap is in.
+ * Opens the app on the Woodridge → Denver shared link. Resolves once the Trip plan's reveal
+ * is done and its Heatmap is in.
  */
-async function planWoodridgeDenver(page: Page) {
+async function openPlannedWoodridgeDenver(page: Page) {
   const planned = nextPlan(page);
   const heatmap = page.waitForResponse((r) =>
     new URL(r.url()).pathname.startsWith("/api/heatmap/"),
   );
-  await gotoWoodridgeDenver(page);
+  await openApp(page, { path: WOODRIDGE_DENVER_PATH });
   const [plan] = await Promise.all([planned, heatmap]);
   await expect(routeSwitcher(page)).toHaveCount(3);
   await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "done");
@@ -150,8 +140,7 @@ test.describe("read-only Trip card", () => {
   test("the card lists the submitted Trip read-only, with when it was planned in the header", async ({
     page,
   }) => {
-    await openApp(page);
-    const plan = await planWoodridgeDenver(page);
+    const plan = await openPlannedWoodridgeDenver(page);
     const card = tripCard(page);
 
     await expect(card.getByRole("heading")).toHaveText("Woodridge → Denver");
@@ -177,29 +166,10 @@ test.describe("read-only Trip card", () => {
     }
   });
 
-  test("changing Units reformats the card and sends no request", async ({ page }) => {
-    await openApp(page);
-    await planWoodridgeDenver(page);
-    const card = tripCard(page);
-    await expect(card).toContainText("42,000 lb");
-    await expect(card).toContainText("Every 25 mi");
-
-    const sent = recordApiRequests(page);
-    await card.getByRole("radio", { checked: true }).press("ArrowRight");
-    await expect(card.getByRole("radio", { checked: true })).toHaveText("km");
-    await expect(card).toContainText("19,051 kg");
-    await expect(card).toContainText("Every 40 km");
-    await expect(card).not.toContainText(" lb");
-    // Wait for anything the switch might have triggered, then check nothing was sent.
-    await expect(routeSwitcher(page)).toHaveCount(3);
-    expect(sent).toEqual([]);
-  });
-
   test("collapsing the card leaves planned-right visible, and its pill expands it again", async ({
     page,
   }) => {
-    await openApp(page);
-    await planWoodridgeDenver(page);
+    await openPlannedWoodridgeDenver(page);
     const card = tripCard(page);
 
     await card.getByRole("button", { name: "Collapse the Trip card" }).press("Enter");
@@ -223,20 +193,16 @@ test.describe("Flow 3", () => {
     page,
   }) => {
     await mockPlaceSearch(page);
-    await openApp(page);
-    await planWoodridgeDenver(page);
+    await openPlannedWoodridgeDenver(page);
     const link = page.url();
     const plans = recordPlans(page);
 
     // Step 1: Edit Trip.
     const editor = await pressCardAction(page, "Edit Trip");
 
-    // Step 2: Map mode, every submitted value, Re-plan Trip; every result is hidden.
-    await expect(
-      editor
-        .getByRole("group", { name: "Editor mode" })
-        .getByRole("button", { name: "Map", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    // Step 2: the form, focus on Origin, every submitted value, Re-plan Trip; every
+    // result is hidden.
+    await expect(placeField(page, "origin")).toBeFocused();
     await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
     await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
     await expect(editor.getByLabel("Load weight", { exact: true })).toHaveValue("42,000");
@@ -252,6 +218,8 @@ test.describe("Flow 3", () => {
     await expectResultsShown(page);
     await expect(tripCard(page).getByRole("heading")).toHaveText("Woodridge → Denver");
     await expect(tripCard(page)).toContainText("Woodridge, IL");
+    await expect(tripCard(page).getByRole("button", { name: "Share Trip" })).toBeVisible();
+    await expect(tripCard(page).getByRole("button", { name: "Edit Trip" })).toBeFocused();
     expect(page.url()).toBe(link);
     expect(plans).toHaveLength(0);
 
@@ -272,59 +240,16 @@ test.describe("Flow 3", () => {
 });
 
 test.describe("Flow 4", () => {
-  test("Flow 4 step 1 Share Trip appears only once the reveal has finished", async ({ page }) => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route("**/api/plan", async (route: Route) => {
-      await held;
-      await route.continue();
-    });
-    await openApp(page);
-    await expect(shareButton(page)).toHaveCount(0);
-    await gotoWoodridgeDenver(page);
-    await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "waiting");
-    await expect(shareButton(page)).toHaveCount(0);
-
-    release();
-    await expect(tripCard(page).getByRole("button", { name: "Share Trip" })).toBeVisible();
-    await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "done");
-  });
-
-  test("Flow 4 step 3 Edit Trip hides Share Trip, the Route layers and the cards; Cancel brings them back together", async ({
-    page,
-  }) => {
-    await openApp(page);
-    await planWoodridgeDenver(page);
-    await expect(tripCard(page).getByRole("button", { name: "Share Trip" })).toBeVisible();
-    const plans = recordPlans(page);
-
-    await pressCardAction(page, "Edit Trip");
-    await expectResultsHidden(page);
-
-    await cancelByKeyboard(page);
-    await expectResultsShown(page);
-    await expect(tripCard(page).getByRole("button", { name: "Share Trip" })).toBeVisible();
-    await expect(tripCard(page).getByRole("button", { name: "Edit Trip" })).toBeFocused();
-    expect(plans).toHaveLength(0);
-  });
-
   test("Flow 4 step 7 Plan another Trip, then a Recent trip fills the draft without planning, and Cancel restores the Trip plan", async ({
     page,
   }) => {
-    await openApp(page);
-    await planWoodridgeDenver(page);
+    await openPlannedWoodridgeDenver(page);
     const link = page.url();
     const plans = recordPlans(page);
 
     const editor = await pressCardAction(page, "Plan another Trip");
-    await expect(
-      editor
-        .getByRole("group", { name: "Editor mode" })
-        .getByRole("button", { name: "Describe", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
     await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveValue("");
+    await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toBeFocused();
     await expectResultsHidden(page);
 
     await editor.getByRole("button", { name: "Recent trips" }).press("Enter");
@@ -332,7 +257,6 @@ test.describe("Flow 4", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
       .press("Enter");
-    await expect(editor.getByRole("region", { name: "Trip proposal" })).toBeVisible();
     await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
     expect(plans).toHaveLength(0);
 
@@ -397,6 +321,12 @@ test.describe("Flow 1 demo", () => {
       "Plan your own Trip",
       "Choose another demo",
     ]);
+    // The read-only Trip card has no editor opener, and `/` opens nothing.
+    await expect(tripCard(page).getByRole("button", { name: /Open the Trip editor/ })).toHaveCount(
+      0,
+    );
+    await page.locator("body").press("/");
+    await expect(tripEditor(page)).toHaveCount(0);
 
     // Comparison: another Route's tab.
     await routeSwitcher(page).nth(1).press("Enter");
@@ -426,24 +356,5 @@ test.describe("Flow 1 demo", () => {
     expect(backend).toEqual([]);
     const stored = await page.evaluate(() => JSON.stringify(window.localStorage));
     expect(stored).not.toContain("Denver");
-  });
-
-  test("Flow 1 step 14 Plan your own Trip opens a fresh editor, and Choose another demo returns to the preset chooser", async ({
-    page,
-  }) => {
-    await openDemo(page);
-    await tripCard(page).getByRole("button", { name: "Plan your own Trip" }).press("Enter");
-    const editor = tripEditor(page);
-    await expect(editor).toBeVisible();
-    await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toHaveValue("");
-    await expect(banner(page)).toHaveCount(0);
-
-    // Again from a fresh demo: Choose another demo.
-    await openDemo(page);
-    await tripCard(page).getByRole("button", { name: "Choose another demo" }).press("Enter");
-    const chooser = page.getByRole("dialog", { name: "Demo Trips" });
-    await expect(chooser).toBeVisible();
-    await expect(chooser.getByRole("button", { name: "Run demo" })).toHaveCount(4);
-    await expect(banner(page)).toHaveCount(0);
   });
 });

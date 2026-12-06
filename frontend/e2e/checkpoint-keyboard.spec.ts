@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { openApp, planWoodridgeDenver } from "./support/app";
+import { openWoodridgeDenver } from "./support/app";
 import { checkpointCard, milepost } from "./support/routes";
 
 test("Seam 4: the anchored Checkpoint card opens from Worst checkpoint, steps with Previous or Next, shows its hour on the timeline, and Esc returns focus", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const route = plan.routes.find((r) => r.id === plan.recommendation.route_id);
   if (!route) throw new Error("no Recommended route");
 

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { RISK_STYLES } from "@/features/risk/risk-style";
 import type { RiskLevel } from "@/shared/api/types";
-import { openApp, planWoodridgeDenver, showRoute } from "./support/app";
+import { openWoodridgeDenver, showRoute } from "./support/app";
 import { expectColorAt, pointOnRouteOnly, projector } from "./support/map";
 import {
   clickableCheckpoints,
@@ -24,8 +24,7 @@ const SELECTED_BLUE = [37, 99, 235];
 test("E2E 1: the Woodridge → Denver preset draws the Recommended route in blue, and Show all Checkpoints draws the selected Route's Checkpoints in their Risk colours", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
 
   // The Recommended route stands out in blue.
   const [first] = plan.routes;

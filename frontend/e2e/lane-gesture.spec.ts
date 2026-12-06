@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { PlanResponse } from "@/shared/api/types";
 import { LANE_HOURS } from "@/features/timeline/lane-pieces";
-import { openApp, planWoodridgeDenver } from "./support/app";
+import { openWoodridgeDenver } from "./support/app";
+import { recordRequests } from "./support/playback";
 
 /**
  * The dock's lane gesture (route-dock.tsx `Board`): a click on a lane track selects its Route,
@@ -45,8 +46,7 @@ const letterOf = (plan: PlanResponse, routeId: string) =>
 test("the dock's lane tracks: a click selects and toggles back, a jitter still selects, a drag scrubs without selecting", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const recId = plan.recommendation.route_id;
   const others = plan.routes.filter((r) => r.id !== recId).map((r) => r.id);
   expect(others.length, "the fixture plan has two Routes besides the Recommended one").toBe(2);
@@ -87,7 +87,12 @@ test("the dock's lane tracks: a click selects and toggles back, a jitter still s
     await expect(thumb).toHaveAttribute("aria-valuenow", "0");
   });
 
-  await test.step("a drag past the click slop hides the Route card, scrubs to 30 h and never selects", async () => {
+  await test.step("a drag past the click slop hides the Route card, scrubs to 30 h and never selects, with no request", async () => {
+    // The Heatmap has arrived, so any request from here on would come from the scrub.
+    await expect(page.getByRole("status", { name: "Loading Heatmap" })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    const requests = recordRequests(page);
     const start = await trackPoint(page, dragged, 6);
     const end = await trackPoint(page, dragged, 30);
     await page.mouse.move(start.x, start.y);
@@ -103,5 +108,6 @@ test("the dock's lane tracks: a click selects and toggles back, a jitter still s
     await page.mouse.up();
     await expectPressed(page, clicked);
     await expect(thumb).toHaveAttribute("aria-valuenow", AROUND_30);
+    expect(requests.stop()).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { PlanResponse } from "@/shared/api/types";
 import { formatPlannedAt } from "@/shared/lib/local-time";
-import { openApp, planWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
+import { openWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
 import { mapSettled, pointOnRouteOnly, projector, type Point } from "./support/map";
 
 /** The E2E basemap's background (BLANK_STYLE), which no Route is drawn in. */
@@ -53,8 +53,7 @@ async function expectFitsEveryRoute(page: Page, plan: PlanResponse): Promise<Map
 test("Flow 5 step 2: the left card shows the submitted Trip and when it was planned; the right card opens on the leading Route, Recommended, with a comparative reason", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   expect(plan.routes.length).toBeGreaterThanOrEqual(2);
 
   // The left card: the submitted values, read-only, and the time the Trip plan was created.
@@ -104,8 +103,7 @@ test("Flow 5 step 2: the left card shows the submitted Trip and when it was plan
 test("Flow 5 step 4: clicking an alternative selects it without a camera move and explains why it is not the leading Route", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const [, second] = plan.routes;
   if (!second) throw new Error("The plan has one Route");
 
@@ -138,8 +136,7 @@ test("Flow 5 step 4: clicking an alternative selects it without a camera move an
 test("the Route tabs move with the arrow keys, Home and End, selecting as focus moves", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const tabs = routeSwitcher(page);
   const last = plan.routes.length - 1;
 
@@ -171,8 +168,7 @@ test("the Route tabs move with the arrow keys, Home and End, selecting as focus 
 test("View full journey expands the complete node list inside the card and collapses it", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   const detail = routeDetail(page);
   const toggle = detail.getByRole("button", { name: "View full journey" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");

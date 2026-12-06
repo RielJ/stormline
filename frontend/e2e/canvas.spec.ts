@@ -1,7 +1,14 @@
 import { expect, test, type ElementHandle, type Page } from "@playwright/test";
 
 import { ambientMap } from "./support/ambient";
-import { gotoWoodridgeDenver, nextPlan, openApp, routeSwitcher, tripEditor } from "./support/app";
+import {
+  gotoWoodridgeDenver,
+  nextPlan,
+  openApp,
+  routeSwitcher,
+  tripEditor,
+  heroPlanButton,
+} from "./support/app";
 
 // The tests mostly drive controls by keyboard. The Stormline mark sits outside the editor's
 // focus trap, so while the editor is open it gets a DOM click instead.
@@ -75,15 +82,15 @@ async function watchForHero(page: Page): Promise<void> {
   });
 }
 
-/** From the landing: Plan a Trip by keyboard, then wait for Describe. */
+/** From the landing: the hero's Plan by keyboard, opening the editor on its command bar. */
 async function planATrip(page: Page): Promise<void> {
   await openApp(page, { enter: "landing" });
-  await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+  await heroPlanButton(page).press("Enter");
   await expect(tripEditor(page)).toBeVisible();
 }
 
 test.describe("one canvas from the landing to the planner", () => {
-  test("Flow 1 step 4 Plan a Trip keeps the same map, with micro-trips moving", async ({
+  test("Flow 1 step 4 the hero's Plan keeps the same map, with micro-trips moving", async ({
     page,
   }) => {
     await openApp(page, { enter: "landing" });
@@ -92,7 +99,7 @@ test.describe("one canvas from the landing to the planner", () => {
     const canvas = await mapCanvas(page).elementHandle();
     if (!canvas) throw new Error("The map has no canvas");
 
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+    await heroPlanButton(page).press("Enter");
     await expect(tripEditor(page)).toBeVisible();
     await expect(hero(page)).toHaveCount(0);
 
@@ -101,7 +108,7 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
   });
 
-  test("Flow 1 step 5 Plan a Trip opens Describe with focus in the command bar, under the Stormline mark", async ({
+  test("Flow 1 step 5 the hero's Plan opens the editor with focus in the command bar, under the Stormline mark", async ({
     page,
   }) => {
     await openApp(page, { enter: "landing" });
@@ -109,19 +116,16 @@ test.describe("one canvas from the landing to the planner", () => {
     const canvas = await mapCanvas(page).elementHandle();
     if (!canvas) throw new Error("The map has no canvas");
 
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+    await heroPlanButton(page).press("Enter");
     const editor = tripEditor(page);
     await expect(editor).toBeVisible();
-    await expect(
-      editor.getByRole("group", { name: "Editor mode" }).getByRole("button", { name: "Describe" }),
-    ).toHaveAttribute("aria-pressed", "true");
     await expect(commandBar(page)).toBeFocused();
     await expect(stormlineMark(page)).toBeVisible();
     expect(await isSameNode(page, canvas)).toBe(true);
     await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
   });
 
-  test("Escape in the editor Plan a Trip opened returns to the landing", async ({ page }) => {
+  test("Escape in the editor the hero opened returns to the landing", async ({ page }) => {
     await planATrip(page);
     await commandBar(page).fill("Woodridge, IL to Denver, CO");
 
@@ -131,8 +135,8 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(tripEditor(page)).toHaveCount(0);
     await expect(stormlineMark(page)).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
-    // Plan a Trip starts over with an empty command bar.
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+    // Plan starts over with an empty command bar.
+    await heroPlanButton(page).press("Enter");
     await expect(commandBar(page)).toBeFocused();
     await expect(commandBar(page)).toHaveValue("");
   });
@@ -190,7 +194,7 @@ test.describe("one canvas from the landing to the planner", () => {
     // Enter puts the value in the draft (it never plans).
     await load.press("Enter");
 
-    await stormlineMark(page).dispatchEvent("click");
+    await stormlineMark(page).click();
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toBeVisible();
     // Stay keeps the editor and its edit.
@@ -198,7 +202,7 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(confirm).toHaveCount(0);
     await expect(load).toHaveValue("30,000");
 
-    await stormlineMark(page).dispatchEvent("click");
+    await stormlineMark(page).click();
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Leave" }).press("Enter");
 
@@ -211,7 +215,7 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
 
     // The planned Trip is still in the editor's Recent trips.
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).press("Enter");
+    await heroPlanButton(page).press("Enter");
     await expect(commandBar(page)).toBeFocused();
     await editor.getByRole("button", { name: "Recent trips" }).click();
     const recent = page
@@ -229,8 +233,8 @@ test.describe("one canvas from the landing to the planner", () => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(hero(page)).toBeVisible();
     expect(new URL(page.url()).search).toBe("");
-    // Plan a Trip opens an empty editor: Reset cleared the Trip and its plan.
-    await page.getByRole("button", { name: "Plan a Trip", exact: true }).click();
+    // Plan opens an empty editor: Reset cleared the Trip and its plan.
+    await heroPlanButton(page).click();
     await expect(commandBar(page)).toBeFocused();
     await expect(commandBar(page)).toHaveValue("");
     await expect(routeSwitcher(page)).toHaveCount(0);

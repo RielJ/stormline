@@ -7,8 +7,8 @@ import {
   editTrip,
   nextPlan,
   openApp,
+  openWoodridgeDenver,
   placeField,
-  planWoodridgeDenver,
   routeSwitcher,
   tripEditor,
 } from "./support/app";
@@ -106,29 +106,27 @@ function countInterpretRequests(page: Page): { readonly count: number } {
   return counter;
 }
 
-function modeButton(page: Page, mode: "Describe" | "Map") {
-  return tripEditor(page)
-    .getByRole("group", { name: "Editor mode" })
-    .getByRole("button", { name: mode, exact: true });
-}
-
 function commandBar(page: Page) {
   return tripEditor(page).getByRole("textbox", { name: "Describe your Trip" });
 }
 
+/** The editor's Trip fields, under the command bar. */
 function proposal(page: Page) {
-  return tripEditor(page).getByRole("region", { name: "Trip proposal" });
+  return tripEditor(page).getByRole("form", { name: "Trip inputs" });
 }
 
 function planThisTrip(page: Page) {
-  return tripEditor(page).getByRole("button", { name: "Plan this Trip", exact: true });
+  return tripEditor(page).getByRole("button", { name: "Plan Trip", exact: true });
 }
 
-/** Opens the app and switches its on-load editor to Describe mode. */
+/** Every "From your text" marker in the editor. */
+function textMarks(page: Page) {
+  return proposal(page).locator("[data-from-text]");
+}
+
+/** Opens the app on the Trip editor: the command bar above the Trip fields. */
 async function openDescribe(page: Page): Promise<void> {
   await openApp(page);
-  await modeButton(page, "Describe").click();
-  await expect(modeButton(page, "Describe")).toHaveAttribute("aria-pressed", "true");
   await expect(commandBar(page)).toBeVisible();
 }
 
@@ -140,9 +138,9 @@ async function interpret(page: Page, text: string): Promise<void> {
   await answered;
 }
 
-/** The proposal field's "From your text" marker. */
+/** The Trip field's "From your text" marker. */
 function fromText(page: Page, field: string) {
-  return proposal(page).locator(`[data-proposal-field="${field}"] [data-from-text]`);
+  return proposal(page).locator(`[data-trip-input="${field}"] [data-from-text]`);
 }
 
 test("Flow 1 step 6: typing and pausing sends nothing; Enter sends exactly one interpretation", async ({
@@ -162,7 +160,7 @@ test("Flow 1 step 6: typing and pausing sends nothing; Enter sends exactly one i
   // A round trip to the server after the typing stopped: nothing went out meanwhile.
   await page.evaluate(() => fetch("/api/health").then((r) => r.ok));
   expect(requests.count).toBe(0);
-  await expect(proposal(page)).toHaveCount(0);
+  await expect(textMarks(page)).toHaveCount(0);
   await expect(
     tripEditor(page).getByText(
       "AI-assisted interpretation may send this text to Groq or Cloudflare. Do not include private shipment details.",
@@ -171,7 +169,7 @@ test("Flow 1 step 6: typing and pausing sends nothing; Enter sends exactly one i
   ).toBeVisible();
 
   await bar.press("Enter");
-  await expect(proposal(page)).toBeVisible();
+  await expect(fromText(page, "load_lb")).toBeVisible();
   expect(requests.count).toBe(1);
   // The text, the time, the global units and the draft's Trip details.
   expect(bodies).toEqual([
@@ -182,14 +180,14 @@ test("Flow 1 step 6: typing and pausing sends nothing; Enter sends exactly one i
       advanced: { interval_mi: 25, hos: true, hos_driven_h: 0, hos_since_break_h: 0 },
     },
   ]);
-  // The prompt stays, and the proposal did not take focus.
+  // The prompt stays, and the fields did not take focus.
   await expect(bar).toBeFocused();
   await expect(bar).toHaveValue("Woodridge to Denver\n42000 lb at 8 AM");
   await page.evaluate(() => fetch("/api/health").then((r) => r.ok));
   expect(requests.count).toBe(1);
 });
 
-test("Flow 1 step 7 and 8: Plan this Trip waits for one origin, then plans and shows the Routes", async ({
+test("Flow 1 step 7 and 8: Plan Trip waits for one origin, then plans and shows the Routes", async ({
   page,
 }) => {
   await mockInterpret(page, TWO_ORIGINS);
@@ -235,54 +233,29 @@ test("Flow 1 step 7 and 8: Plan this Trip waits for one origin, then plans and s
   await expect(page.getByRole("complementary", { name: "Recommended route" })).toBeVisible();
 });
 
-test("Flow 2 step 1: switching from Describe to Map and back keeps the draft", async ({ page }) => {
+test("Flow 2 step 1: the command bar and the Trip fields edit one draft", async ({ page }) => {
   await mockInterpret(page, TWO_ORIGINS);
   await openDescribe(page);
   await interpret(page, "Woodridge to Denver, 42000 lb, 8 AM");
   const origins = proposal(page).getByRole("group", { name: "Which origin?" });
   await origins.getByRole("radio", { name: /Woodridge, IL/ }).check();
 
-  await modeButton(page, "Map").click();
-  await expect(modeButton(page, "Map")).toHaveAttribute("aria-pressed", "true");
-  await expect(commandBar(page)).toHaveCount(0);
+  // The text's values sit in the fields below it, with the prompt still above.
+  await expect(commandBar(page)).toHaveValue("Woodridge to Denver, 42000 lb, 8 AM");
   await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
   await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
-  await expect(tripEditor(page).getByLabel("Load weight", { exact: true })).toHaveValue("42,000");
-
-  await modeButton(page, "Describe").click();
-  await expect(commandBar(page)).toHaveValue("Woodridge to Denver, 42000 lb, 8 AM");
-  await expect(origins.getByRole("radio", { name: /Woodridge, IL/ })).toBeChecked();
   await expect(fromText(page, "origin")).toBeVisible();
   await expect(fromText(page, "load_lb")).toBeVisible();
   await expect(planThisTrip(page)).toBeEnabled();
 
-  // Edit on Map opens Map mode on the proposal; Prompt again comes back to the text.
-  await tripEditor(page).getByRole("button", { name: "Edit on Map" }).click();
-  await expect(modeButton(page, "Map")).toHaveAttribute("aria-pressed", "true");
-  await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
-  await modeButton(page, "Describe").click();
-  await tripEditor(page).getByRole("button", { name: "Prompt again" }).click();
-  await expect(commandBar(page)).toBeFocused();
+  // A field edit changes the same draft: the value loses its marker, the prompt stays.
+  const load = tripEditor(page).getByLabel("Load weight", { exact: true });
+  await load.fill("30000");
+  await load.press("Tab");
+  await expect(load).toHaveValue("30,000");
+  await expect(fromText(page, "load_lb")).toHaveCount(0);
   await expect(commandBar(page)).toHaveValue("Woodridge to Denver, 42000 lb, 8 AM");
   await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
-});
-
-test("Flow 4 step 8: Reset leaves the planner open in Describe with no Trip plan and no Share Trip", async ({
-  page,
-}) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
-  await expect(routeSwitcher(page)).toHaveCount(3);
-
-  await page.getByRole("region", { name: "Trip" }).getByRole("button", { name: "Reset" }).click();
-  await expect(tripEditor(page)).toBeVisible();
-  await expect(modeButton(page, "Describe")).toHaveAttribute("aria-pressed", "true");
-  await expect(commandBar(page)).toHaveValue("");
-  await expect(commandBar(page)).toBeFocused();
-  await expect(proposal(page)).toHaveCount(0);
-  await expect(planThisTrip(page)).toBeDisabled();
-  await expect(routeSwitcher(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Share Trip" })).toHaveCount(0);
 });
 
 test("with no AI keys, the rule reader answers: AI unavailable and Try Interpret again", async ({
@@ -291,7 +264,7 @@ test("with no AI keys, the rule reader answers: AI unavailable and Try Interpret
   await openDescribe(page);
   const requests = countInterpretRequests(page);
   await interpret(page, "Woodridge to Denver, 42000 lb");
-  await expect(proposal(page).getByText("AI unavailable.")).toBeVisible();
+  await expect(tripEditor(page).getByText("AI unavailable.")).toBeVisible();
   await expect(fromText(page, "load_lb")).toBeVisible();
   // The fixture geocoder knows no Denver: it is named, and planning waits.
   await expect(proposal(page).locator('[data-field-issue="destination"]')).toBeVisible();
@@ -299,7 +272,7 @@ test("with no AI keys, the rule reader answers: AI unavailable and Try Interpret
   expect(requests.count).toBe(1);
 
   const again = page.waitForResponse((r) => r.url().endsWith("/api/trip/interpret"));
-  await proposal(page).getByRole("button", { name: "Try Interpret again" }).click();
+  await tripEditor(page).getByRole("button", { name: "Try Interpret again" }).click();
   await again;
   expect(requests.count).toBe(2);
   await expect(commandBar(page)).toHaveValue("Woodridge to Denver, 42000 lb");
@@ -322,20 +295,17 @@ test("a 429 shows its retry time under the command bar and keeps the prompt", as
   await interpret(page, "Woodridge to Denver");
   await expect(tripEditor(page).getByRole("alert")).toContainText("Try again in 42 seconds.");
   await expect(commandBar(page)).toHaveValue("Woodridge to Denver");
-  await expect(proposal(page)).toHaveCount(0);
+  await expect(textMarks(page)).toHaveCount(0);
 });
 
-test("Edit Trip opens Map mode; in Describe a new prompt changes only what it mentions, and Cancel restores the Trip plan", async ({
+test("Edit Trip opens the submitted Trip; a new prompt changes only what it mentions, and Cancel restores the Trip plan", async ({
   page,
 }) => {
   await mockInterpret(page, LOAD_ONLY);
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
 
   await editTrip(page);
-  await expect(modeButton(page, "Map")).toHaveAttribute("aria-pressed", "true");
-  await modeButton(page, "Describe").click();
   // The submitted Trip, an empty command bar and no marks; the action re-plans.
   await expect(commandBar(page)).toHaveValue("");
   await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
@@ -357,7 +327,6 @@ test("Edit Trip opens Map mode; in Describe a new prompt changes only what it me
 
   // Again, and this time Re-plan Trip: only the Load weight changed.
   await editTrip(page);
-  await modeButton(page, "Describe").click();
   await interpret(page, "30000 lb");
   const plan = nextPlan(
     page,
@@ -372,9 +341,8 @@ test("Edit Trip opens Map mode; in Describe a new prompt changes only what it me
   await expect(routeSwitcher(page)).toHaveCount(3);
 });
 
-test("Recent trips in Describe fills the proposal and never plans", async ({ page }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+test("Recent trips fills the Trip fields and never plans", async ({ page }) => {
+  await openWoodridgeDenver(page);
   await page.getByRole("region", { name: "Trip" }).getByRole("button", { name: "Reset" }).click();
   await expect(commandBar(page)).toBeVisible();
 
@@ -387,12 +355,8 @@ test("Recent trips in Describe fills the proposal and never plans", async ({ pag
     .getByRole("dialog")
     .getByRole("button", { name: /^Woodridge, IL → Denver, CO/ })
     .click();
-  await expect(proposal(page)).toBeVisible();
+  await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
   await expect(placeField(page, "destination")).toHaveValue("Denver, CO");
-  // Destination suggestions belong to Map mode.
-  await expect(
-    tripEditor(page).getByRole("region", { name: "Suggested destinations" }),
-  ).toHaveCount(0);
   await expect(planThisTrip(page)).toBeEnabled();
   expect(plans).toEqual([]);
   // Cancel keeps the Reset state: still no Trip plan.

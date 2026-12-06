@@ -113,17 +113,17 @@ test("editing every Trip field sends no plan request until Plan Trip", async ({ 
   await weight.press("Enter");
   await expect(weight).toHaveValue("38,000");
 
-  await trip.getByRole("button", { name: "Trip details" }).click();
+  // Trip details is always shown, with its defaults.
   await trip.getByRole("radio", { name: "Every 10 mi" }).click();
   const hos = trip.getByRole("switch", { name: "Hours of Service" });
   await hos.click();
   await expect(hos).not.toBeChecked();
   await hos.click();
   await expect(hos).toBeChecked();
-  const driven = trip.getByLabel("Driven this shift");
+  const driven = trip.getByLabel("Driven so far this shift");
   await driven.fill("2");
   await driven.press("Enter");
-  const since = trip.getByLabel("Since last Break");
+  const since = trip.getByLabel("Driven since the last Break");
   await since.fill("1");
   await since.press("Enter");
   // The link follows the committed Trip, which the draft does not change until Plan Trip.

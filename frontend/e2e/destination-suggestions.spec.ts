@@ -31,6 +31,19 @@ test("an origin with no destination offers a short, a medium and a long haul, an
   await page.getByRole("option", { name: /Woodridge, IL/ }).click();
   await expect(placeField(page, "origin")).toHaveValue(/Woodridge, IL/);
 
+  // From here until Plan Trip, no planning or place-lookup request (plan, search, reverse).
+  const lookups: string[] = [];
+  page.on("request", (r) => {
+    const { pathname } = new URL(r.url());
+    if (
+      pathname === "/api/plan" ||
+      pathname === "/api/geocode/suggest" ||
+      pathname === "/api/geocode/reverse"
+    ) {
+      lookups.push(`${r.method()} ${pathname}`);
+    }
+  });
+
   const buttons = suggestions.getByRole("button");
   await expect(buttons).toHaveCount(3);
   await expect(buttons.nth(0)).toHaveText(/St\. Louis, MO\s*Short · about 290 mi/);
@@ -44,7 +57,10 @@ test("an origin with no destination offers a short, a medium and a long haul, an
   await buttons.nth(2).click();
   await expect(placeField(page, "destination")).toHaveValue(/Houston, TX/);
   await expect(suggestions).toHaveCount(0);
+  // The editor stays open: choosing never plans.
+  await expect(editor).toBeVisible();
   expect(planRequests).toHaveLength(0);
+  expect(lookups).toEqual([]);
 
   // Plan Trip (in the editor's footer) plans the Trip to it and closes the editor.
   const planned = page.waitForRequest(

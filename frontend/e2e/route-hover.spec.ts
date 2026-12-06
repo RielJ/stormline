@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { keyNodes } from "@/features/routes/key-nodes";
-import { openApp, planWoodridgeDenver } from "./support/app";
+import { openWoodridgeDenver } from "./support/app";
 import { hoverCheckpoint, leaveMap, pointOnRouteOnly, projector } from "./support/map";
 import {
   clearMapArea,
@@ -14,8 +14,7 @@ import {
 test("hovering the Recommended route on the map shows its summary card; leaving hides it and keeps its key-node pins", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const index = plan.routes.findIndex((r) => r.id === plan.recommendation.route_id);
   const route = plan.routes[index];
   if (!route) throw new Error("The plan has no Recommended route");
@@ -70,8 +69,7 @@ test("hovering the Recommended route on the map shows its summary card; leaving 
 test("Checkpoint and Rest stop tooltips close when the pointer leaves the map onto a card", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const index = plan.routes.findIndex((r) => r.id === plan.recommendation.route_id);
   const route = plan.routes[index];
   if (!route) throw new Error("The plan has no Recommended route");

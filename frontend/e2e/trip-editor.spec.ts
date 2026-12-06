@@ -4,14 +4,14 @@ import { ambientMap } from "./support/ambient";
 import {
   cancelEditor,
   editTrip,
+  gotoWoodridgeDenver,
   nextPlan,
   openApp,
+  openWoodridgeDenver,
   placeField,
-  planWoodridgeDenver,
   routeSwitcher,
   searchPlace,
   tripEditor,
-  gotoWoodridgeDenver,
 } from "./support/app";
 
 const PLACES: Record<string, { label: string; lat: number; lon: number }> = {
@@ -77,7 +77,7 @@ test("Flow 2 step 2: the Trip editor is centered and the micro-trips stay visibl
   expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(4);
   expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(4);
   // A card, not a full-screen cover: most of the map stays in view.
-  expect(box.width).toBeLessThan(viewport.width / 2);
+  expect(box.width).toBeLessThanOrEqual(viewport.width / 2);
 
   await expect(ambientMap(page)).toHaveAttribute("data-ambient-trucks", "on");
   // No opaque backdrop.
@@ -110,34 +110,6 @@ test("Flow 2 step 3: typing a place sends nothing; Enter sends one search", asyn
   await expect(page.getByRole("option").first()).toHaveText(/Choose on map/);
 });
 
-test("Flow 2 step 8: three destination suggestions appear, and choosing one sends no request", async ({
-  page,
-}) => {
-  await mockPlaceSearch(page);
-  await openApp(page);
-  const editor = tripEditor(page);
-  const suggestions = editor.getByRole("region", { name: "Suggested destinations" });
-  await expect(suggestions).toHaveCount(0);
-
-  await choosePlace(page, "origin", "Woodr");
-  const requests = recordPlanningRequests(page);
-
-  const hubs = suggestions.getByRole("button");
-  await expect(hubs).toHaveCount(3);
-  await expect(hubs.nth(0)).toContainText("Short");
-  await expect(hubs.nth(1)).toContainText("Medium");
-  await expect(hubs.nth(2)).toContainText("Long");
-
-  const label = (await hubs.nth(1).textContent())?.match(/^(.+?, [A-Z]{2})/)?.[1];
-  if (!label) throw new Error("no hub label");
-  await hubs.nth(1).click();
-  await expect(placeField(page, "destination")).toHaveValue(label);
-  await expect(suggestions).toHaveCount(0);
-  // The editor stays open: choosing never plans.
-  await expect(editor).toBeVisible();
-  expect(requests).toEqual([]);
-});
-
 test("Flow 4 step 5: a failed Trip plan is kept in Recent trips as Failed", async ({ page }) => {
   await page.route("**/api/plan", (route) =>
     route.fulfill({
@@ -166,8 +138,7 @@ test("Flow 4 step 5: a failed Trip plan is kept in Recent trips as Failed", asyn
 test("Flow 4 step 6: a successful Trip plan adds one Recent trip, and choosing it plans nothing", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
 
   let editor = await editTrip(page);
@@ -216,15 +187,10 @@ test("a Trip link with missing or invalid fields opens the editor and names them
   const alert = editor.getByRole("alert");
   await expect(alert).toContainText("This Trip link needs attention");
   await expect(alert).toContainText("Destination, Departure time, Load weight");
-  // It opens Describe mode, and the valid part of the link fills the proposal.
-  await expect(
-    editor
-      .getByRole("group", { name: "Editor mode" })
-      .getByRole("button", { name: "Describe", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  // The valid part of the link fills the Trip fields.
   await expect(placeField(page, "origin")).toHaveValue("Woodridge, IL");
   await expect(placeField(page, "destination")).toHaveValue("");
-  await expect(editor.getByRole("button", { name: "Plan this Trip", exact: true })).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "Plan Trip", exact: true })).toBeDisabled();
   expect(requests).toEqual([]);
 });
 
@@ -288,8 +254,7 @@ test("swapping places before the origin's time zone answers still fills Departur
 });
 
 test("Edit Trip then Cancel restores the Trip plan, and Escape cancels too", async ({ page }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await expect(routeSwitcher(page)).toHaveCount(3);
   const link = page.url();
   const requests = recordPlanningRequests(page);

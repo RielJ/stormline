@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openApp, routeSwitcher, tripEditor } from "./support/app";
+import { openApp, routeSwitcher, tripEditor, formButton } from "./support/app";
 import {
   DEMO_REPLAY_FILES,
   FIRST_DEMO,
@@ -71,6 +71,10 @@ test.describe("demo session", () => {
       await expect(
         page.getByRole("status").filter({ hasText: "Preparing your Trip plan…" }),
       ).toBeVisible();
+      await expect(page.locator("main")).toHaveAttribute("data-reveal-phase", "waiting");
+      // Both endpoint pins show while the Waiting card does; no Route yet.
+      await expect(page.getByTestId("endpoint-pin-origin")).toBeVisible();
+      await expect(page.getByTestId("endpoint-pin-destination")).toBeVisible();
       await expect(routeSwitcher(page)).toHaveCount(0);
       await expect(banner(page)).toHaveCount(0);
       await expect(stormlineMark(page)).toHaveCount(0);
@@ -78,6 +82,10 @@ test.describe("demo session", () => {
       release();
       await expect(banner(page)).toBeVisible();
       await expect(routeSwitcher(page)).toHaveCount(DEMO_ROUTES);
+      await expect(routeSwitcher(page).first()).toHaveAccessibleName(/^Route A, /);
+      await expect(page.getByTestId("endpoint-pin-origin")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Demo Trips" })).toHaveCount(0);
+      await expect(page.getByTestId("landing-hero")).toHaveCount(0);
       await expect(stormlineMark(page)).toBeVisible();
       // The Heatmap came with the recording: no plan, Heatmap or weather request at all.
       await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled();
@@ -85,30 +93,6 @@ test.describe("demo session", () => {
       expect(replays).toHaveLength(1);
     },
   );
-
-  test("a demo is read-only: no editor, Edit Trip, Re-plan, Share Trip or Update forecast", async ({
-    page,
-  }) => {
-    await openDemo(page);
-    await expect(anyButton(page, "Edit Trip")).toHaveCount(0);
-    for (const name of ["Re-plan Trip", "Plan another Trip", "Update forecast", "Share Trip"]) {
-      await expect(anyButton(page, name)).toHaveCount(0);
-    }
-    await expect(tripCard(page).getByRole("button", { name: "Plan your own Trip" })).toBeVisible();
-    await expect(tripCard(page).getByRole("button", { name: "Choose another demo" })).toBeVisible();
-
-    // The read-only Trip card has no editor opener, and `/` opens nothing.
-    await expect(tripCard(page).getByRole("button", { name: /Open the Trip editor/ })).toHaveCount(
-      0,
-    );
-    await page.locator("body").press("/");
-    await expect(tripEditor(page)).toHaveCount(0);
-
-    // The Routes stay interactive.
-    await routeSwitcher(page).nth(1).press("Enter");
-    await expect(routeSwitcher(page).nth(1)).toHaveAttribute("aria-selected", "true");
-    await expect(banner(page)).toBeVisible();
-  });
 
   test("a recording that fails to load offers Retry but no Edit Trip or place changes", async ({
     page,
@@ -142,7 +126,9 @@ test.describe("demo session", () => {
 
     const editor = tripEditor(page);
     await expect(editor).toBeVisible();
-    await expect(editor.getByRole("textbox", { name: "Describe your Trip" })).toBeFocused();
+    const prompt = editor.getByRole("textbox", { name: "Describe your Trip" });
+    await expect(prompt).toBeFocused();
+    await expect(prompt).toHaveValue("");
     await expect(banner(page)).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
 
@@ -153,7 +139,7 @@ test.describe("demo session", () => {
 
     // With the demo's Trip plan gone, Cancel goes back to the landing.
     await editor.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
-    await expect(page.getByRole("button", { name: "Plan a Trip", exact: true })).toBeVisible();
+    await expect(formButton(page)).toBeVisible();
     await expect(routeSwitcher(page)).toHaveCount(0);
   });
 
@@ -170,11 +156,5 @@ test.describe("demo session", () => {
     await expect(banner(page)).toHaveCount(0);
     await expect(tripCard(page)).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
-  });
-
-  test("a demo adds no Recent trips entry", async ({ page }) => {
-    await openDemo(page);
-    const stored = await page.evaluate(() => JSON.stringify(window.localStorage));
-    expect(stored).not.toContain("Denver");
   });
 });

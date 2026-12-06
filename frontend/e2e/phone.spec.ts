@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { leadingRouteLabel } from "@/features/recommendation/route-label";
 import { formatDuration, routeLabel } from "@/features/routes/route-format";
 
-import { openApp, planWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
+import { openWoodridgeDenver, routeDetail, routeSwitcher } from "./support/app";
 import {
   dock,
   driveButton,
@@ -46,8 +46,7 @@ async function shownHeight(page: Page): Promise<number> {
 test("Flow 5 step 9: the phone sheet's heights, Route and Trip tabs, compact lane and Checkpoint detail @cross-browser", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const leading = leadingRouteLabel(plan);
 
   // The map stays primary: no floating side cards, one sheet at peek.
@@ -120,8 +119,7 @@ test("Flow 5 step 9: the phone sheet's heights, Route and Trip tabs, compact lan
 test("Flow 5 step 9: Drive Route hides the sheet and shows the Truck card in the compact dock", async ({
   page,
 }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   const route = recommendedRoute(plan);
 
   await driveButton(page, plan, route).click();
@@ -144,8 +142,7 @@ test("Flow 5 step 9: Drive Route hides the sheet and shows the Truck card in the
 test("Seam 2: the results are one bottom sheet that hides during Play all and returns at its height", async ({
   page,
 }) => {
-  await openApp(page);
-  await planWoodridgeDenver(page);
+  await openWoodridgeDenver(page);
   await expect(sheet(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Route timeline" })).toBeVisible();
 
@@ -163,8 +160,7 @@ test("Seam 2: the results are one bottom sheet that hides during Play all and re
 });
 
 test("the sheet's handle drags it up and a slow release settles on a height", async ({ page }) => {
-  await openApp(page);
-  const plan = await planWoodridgeDenver(page);
+  const plan = await openWoodridgeDenver(page);
   await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
   const handle = sheet(page).getByTestId("sheet-peek");
   const box = await handle.boundingBox();
