@@ -70,6 +70,24 @@ export function MapShell({
 
   const camera = useMemo(() => createMapCamera(map, fitTo), [map, fitTo]);
 
+  // The folded credits open on hover and focus (index.css). A click or tap on the (i) pins
+  // them open or closed instead of reaching MapLibre's toggle and the native <details>
+  // toggle, which would close the <details> and hide the credits even while hovered.
+  useEffect(() => {
+    if (!map) return;
+    const container = map.getContainer();
+    const pin = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest(".maplibregl-compact > .maplibregl-ctrl-attrib-button");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      button.parentElement?.classList.toggle("credits-pinned");
+    };
+    container.addEventListener("click", pin, true);
+    return () => container.removeEventListener("click", pin, true);
+  }, [map]);
+
   return (
     <MapCameraContext value={camera}>
       <div className="relative size-full">

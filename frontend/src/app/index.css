@@ -273,19 +273,20 @@ main[data-surfaces="entered"][data-reveal-phase="revealing"]
   }
 }
 /* With a Trip plan, every credit folds into MapLibre's (i) button and opens on hover or
- * keyboard focus (a tap focuses it on a phone). MapLibre opens it on click and starts it
- * open until the first drag (maplibregl-compact-show); hover and focus decide here instead. */
-.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within) {
+ * keyboard focus; a click or tap pins it open (`credits-pinned`, set by MapShell). MapLibre
+ * starts it open until the first drag (maplibregl-compact-show); these rules decide instead. */
+.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within, .credits-pinned) {
   padding: 2px 24px 2px 0;
 }
-.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within)
+.maplibregl-ctrl-attrib.maplibregl-compact:not(:hover, :focus-within, .credits-pinned)
   .maplibregl-ctrl-attrib-inner {
   display: none;
 }
-.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within) {
+.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within, .credits-pinned) {
   padding: 2px 28px 2px 8px;
 }
-.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within) .maplibregl-ctrl-attrib-inner {
+.maplibregl-ctrl-attrib.maplibregl-compact:is(:hover, :focus-within, .credits-pinned)
+  .maplibregl-ctrl-attrib-inner {
   display: block;
 }
 [data-cinema] .maplibregl-ctrl-bottom-left,
